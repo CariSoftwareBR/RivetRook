@@ -13,7 +13,7 @@ Config: src/config.json (tools, i18n strings, prerequisite)
 Author: Paulo Carinhena (https://github.com/paulocarinhena)
 """
 
-__version__ = "1.2.4"
+__version__ = "1.2.5"
 
 import json
 import os
@@ -445,9 +445,57 @@ def _prompt_text(cfg: Dict) -> str:
     return cfg.get("prompt", _t("paste_api_key"))
 
 
-def ask_language(config: Dict) -> str:
-    """Ask user to choose language at startup. Returns 'pt-br' or 'en'."""
+_LANGUAGES = ("pt-br", "en")
+
+
+def _prefs_path() -> Path:
+    """Per-user preferences file, outside the install so self-update never touches it."""
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming"))
+        return base / "RivetRook" / "settings.json"
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+    return base / "rivetrook" / "settings.json"
+
+
+def _load_prefs() -> Dict:
+    try:
+        data = json.loads(_prefs_path().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_pref(key: str, value) -> bool:
+    """Store one preference; failures are silent (the user is simply asked again)."""
+    path = _prefs_path()
+    prefs = _load_prefs()
+    prefs[key] = value
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps(prefs, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.replace(str(tmp), str(path))
+        return True
+    except Exception:
+        try:
+            tmp.unlink()
+        except Exception:
+            pass
+        return False
+
+
+def set_language(config: Dict, lang: str) -> None:
+    """Activate *lang* ('pt-br' or 'en') for every _t() lookup."""
     global _STRINGS, _CURRENT_LANG
+    _CURRENT_LANG = lang
+    _STRINGS = config.get("i18n", {}).get(lang, {})
+
+
+def ask_language(config: Dict, current: Optional[str] = None) -> str:
+    """Ask the user to choose the language and activate it. Returns 'pt-br' or 'en'.
+
+    An empty answer keeps *current* (Portuguese when there is none).
+    """
     i18n = config.get("i18n", {})
     pt = i18n.get("pt-br", {})
 
@@ -461,16 +509,13 @@ def ask_language(config: Dict) -> str:
         title=_gradient(pt.get("lang_prompt", "Escolha o idioma / Choose language:"), bold=True),
     )
 
+    choices = {"1": "pt-br", "2": "en", "": current or "pt-br"}
     while True:
         raw = input("\n  {} {} ".format(_accent("❯"), _muted("(1/2):"))).strip()
-        if raw in ("1", ""):
-            _CURRENT_LANG = "pt-br"
-            _STRINGS = pt
-            return "pt-br"
-        if raw == "2":
-            _CURRENT_LANG = "en"
-            _STRINGS = i18n.get("en", {})
-            return "en"
+        lang = choices.get(raw)
+        if lang:
+            set_language(config, lang)
+            return lang
         print("  {} Invalid / Inválido.".format(_warn("⚠")))
 
 
@@ -2656,13 +2701,16 @@ def ensure_prerequisite(
 
 # Typed at the tool prompt to upgrade every outdated tool ("atualizar" / "all").
 UPDATE_ALL_KEY = "a"
+# Typed at the tool prompt to choose the interface language again.
+LANGUAGE_KEY = "l"
 
 
 def tool_prompt() -> str:
     """The main "choose a tool" prompt (also rendered by assets/make_demo.py)."""
-    return "  {} {} {} ".format(
-        _accent("❯"), _bold(_t("choose_tool")), _muted(_t("enter_to_exit"))
-    )
+    # The key badge goes where "{}" is; an older config without it just omits it.
+    before, sep, after = _t("enter_to_exit").partition("{}")
+    keys = _muted(before) + (_key(LANGUAGE_KEY.upper()) + _muted(after) if sep else "")
+    return "  {} {} {} ".format(_accent("❯"), _bold(_t("choose_tool")), keys)
 
 
 def update_all_hint(count: int) -> str:
@@ -2679,15 +2727,16 @@ def choose_tool(names: List[str]) -> Optional[List[str]]:
     Prompt the user to pick one or more tools by number or name.
     Accepts a single value ("1", "claude") or a comma/space-separated list ("1,3,5" or "1 3 5").
     Returns a list of tool names, ``[UPDATE_ALL_KEY]`` for "update everything",
-    or None to quit. Re-prompts on invalid input.
+    ``[LANGUAGE_KEY]`` for "change the language", or None to quit.
+    Re-prompts on invalid input.
     """
     while True:
         raw = input(tool_prompt()).strip()
 
         if not raw:
             return None
-        if raw.lower() == UPDATE_ALL_KEY:
-            return [UPDATE_ALL_KEY]
+        if raw.lower() in (UPDATE_ALL_KEY, LANGUAGE_KEY):
+            return [raw.lower()]
 
         # Split on commas and/or spaces to support "1,3,5" or "1 3 5" or "1, 3, 5"
         tokens = [t.strip() for t in re.split(r"[,\s]+", raw) if t.strip()]
@@ -3261,6 +3310,12 @@ def manage_tools(config: Dict, os_name: str, linux_family: Optional[str]) -> Non
             print("\n  {} {}".format(_dim("→"), _t("exiting")))
             return
 
+        if selections == [LANGUAGE_KEY]:
+            print()
+            _save_pref("language", ask_language(config, _CURRENT_LANG))
+            _clear_before_scan = True
+            continue
+
         if selections == [UPDATE_ALL_KEY]:
             if _update_all():
                 _press_any_key()
@@ -3321,17 +3376,23 @@ def main() -> None:
     config_path = Path(sys.argv[1]) if len(sys.argv) > 1 else script_dir / "config.json"
     config = load_config(str(config_path))
 
-    # Check GitHub for a newer RivetRook while the user picks the language.
+    # Check GitHub for a newer RivetRook in the background (while the user picks
+    # the language on the first run).
     update_result: List = []
     update_thread = threading.Thread(
         target=lambda: update_result.append(check_self_update()), daemon=True
     )
     update_thread.start()
 
-    print_banner()
-    ask_language(config)
-    # Redraw the header with the tagline in the chosen language.
-    os.system("cls" if sys.platform == "win32" else "clear")
+    # The language is asked only on the first run; the menu's language key changes it.
+    saved_lang = _load_prefs().get("language")
+    if saved_lang in _LANGUAGES:
+        set_language(config, saved_lang)
+    else:
+        print_banner()
+        _save_pref("language", ask_language(config))
+        # Redraw the header with the tagline in the chosen language.
+        os.system("cls" if sys.platform == "win32" else "clear")
     print_banner(_t("tagline"))
     offer_self_update(update_thread, update_result, custom_config=len(sys.argv) > 1)
     os_name = detect_os()

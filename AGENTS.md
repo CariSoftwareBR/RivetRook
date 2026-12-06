@@ -31,6 +31,7 @@
 ## Strings and UX changes
 - Any user-facing text should come from `config.json` i18n keys via `_t(...)`; update both `i18n.pt-br` and `i18n.en`.
 - Keep comments/docstrings in English in source code.
+- The language is asked only on the first run and saved in a per-user prefs file outside the install (`%APPDATA%\RivetRook\settings.json` on Windows, `$XDG_CONFIG_HOME/rivetrook/settings.json` or `~/.config/rivetrook/settings.json` elsewhere); typing `l` at the tool prompt asks again. Delete that file to test the first-run flow.
 
 ## Platform behavior to preserve
 - Windows command execution is via PowerShell (`pwsh` preferred); do not replace with `cmd` semantics when editing command runners.
