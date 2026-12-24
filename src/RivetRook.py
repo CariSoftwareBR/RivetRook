@@ -44,6 +44,12 @@ if sys.platform == "win32":
             pass
 
 
+# Set by bin/rivetrook.cmd only to find Python safely: tools started from here
+# must not inherit it.
+if os.environ.pop("RIVETROOK_CWD_GUARD", None):
+    os.environ.pop("NoDefaultCurrentDirectoryInExePath", None)
+
+
 # ─── Executable lookup ────────────────────────────────────────────────────────
 
 
@@ -1484,8 +1490,13 @@ def _detect_version_by_command(tool_block: Dict, os_name: str) -> Optional[str]:
     version_regex = tool_block.get("version_regex")
     if version_cmd_raw:
         version_cmd = _version_command(tool_block, os_name)
+        version_token = first_command_token(version_cmd or "")
+        token = first_command_token(run_cmd)
+        if token and version_token != token and which(token) and not which(version_token or ""):
+            # Renamed app, older install: only the previous command exists.
+            version_cmd, version_token = "{} --version".format(run_cmd), token
         # No shell (and its start-up cost) for a binary that is not on PATH.
-        if version_cmd and which(first_command_token(version_cmd) or ""):
+        if version_cmd and which(version_token or ""):
             raw = _probe_version(version_cmd, os_name, timeout=_PROBE_BUDGET)
             if raw and version_regex:
                 m = re.search(version_regex, raw)
@@ -1494,7 +1505,8 @@ def _detect_version_by_command(tool_block: Dict, os_name: str) -> Optional[str]:
             if raw:
                 return raw
         # Fallback: check PATH presence only
-        token = first_command_token(run_cmd)
+        if version_token and which(version_token):
+            return _t("installed")
         if token and (which(token) or binary_available_in_profile_shell(token, os_name)):
             return _t("installed")
         return None
