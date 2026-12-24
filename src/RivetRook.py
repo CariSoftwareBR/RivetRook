@@ -13,7 +13,7 @@ Config: src/config.json (tools, i18n strings, prerequisite)
 Author: Paulo Carinhena (https://github.com/paulocarinhena)
 """
 
-__version__ = "1.2.5"
+__version__ = "1.2.6"
 
 import json
 import os
@@ -30,7 +30,6 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 import shutil
-from shutil import which
 from typing import Callable, Dict, List, Optional, Tuple
 
 # Windows: when stdout/stderr is redirected (pipe/file), Python falls back to
@@ -43,6 +42,34 @@ if sys.platform == "win32":
             _stream.reconfigure(encoding="utf-8", errors="replace")
         except Exception:
             pass
+
+
+# ─── Executable lookup ────────────────────────────────────────────────────────
+
+
+def which(cmd: str) -> Optional[str]:
+    """``shutil.which`` that never resolves to the current directory on Windows.
+
+    Windows looks in the current folder before PATH, so a ``git.exe`` dropped in
+    a downloaded project would run just by opening RivetRook there. Only
+    absolute PATH entries are searched.
+    """
+    if sys.platform != "win32" or os.path.dirname(cmd):
+        return shutil.which(cmd)
+    exts = [e for e in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";") if e]
+    if any(cmd.lower().endswith(e.lower()) for e in exts):
+        names = [cmd]
+    else:
+        names = [cmd + e for e in exts]
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        folder = entry.strip().strip('"')
+        if not os.path.isabs(folder):
+            continue
+        for name in names:
+            path = os.path.join(folder, name)
+            if os.path.exists(path) and not os.path.isdir(path):
+                return path
+    return None
 
 
 # ─── Terminal / ANSI ──────────────────────────────────────────────────────────
@@ -73,7 +100,8 @@ _WIN_NO_WINDOW: int = (
 # Windows: prefer PowerShell 7+ (pwsh) over the legacy Windows PowerShell 5.1.
 # Some install scripts (e.g. claude) use cmdlets like Get-FileHash that may be
 # unavailable on older Windows PowerShell versions.
-_PS_EXE: str = "pwsh" if which("pwsh") else "powershell"
+# Absolute path: a bare name would let Windows pick one from the current folder.
+_PS_EXE: str = which("pwsh") or which("powershell") or "powershell"
 
 _USE_COLOR: bool = (
     os.environ.get("NO_COLOR", "") == ""
@@ -574,12 +602,56 @@ def detect_linux_family() -> str:
 # ─── Command Execution ────────────────────────────────────────────────────────
 
 
+def _run_captured(args, timeout: Optional[float] = None) -> subprocess.CompletedProcess:
+    """Run *args* (argv list, or a string for /bin/sh) hidden, capturing text output.
+
+    Like ``subprocess.run``, but on Windows a timeout ends the whole process
+    tree. Killing only the shell leaves its children holding the output pipes,
+    and ``subprocess.run`` then waits for them, well past the timeout.
+    """
+    process = subprocess.Popen(
+        args,
+        shell=isinstance(args, str),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=_WIN_NO_WINDOW,
+    )
+    try:
+        out, err = process.communicate(timeout=timeout)
+    except BaseException:
+        if sys.platform == "win32":
+            try:
+                subprocess.run(
+                    [
+                        os.path.join(
+                            os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe"
+                        ),
+                        "/T", "/F", "/PID", str(process.pid),
+                    ],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
+                    creationflags=_WIN_NO_WINDOW,
+                )
+            except Exception:
+                pass
+        process.kill()
+        process.wait()
+        raise
+    return subprocess.CompletedProcess(args, process.returncode, out, err)
+
+
 def run_command(
     command: str,
     os_name: str,
     live: bool = False,
     show_command: bool = True,
-    timeout: Optional[int] = None,
+    timeout: Optional[float] = None,
 ) -> subprocess.CompletedProcess:
     """Run *command* via the platform shell and return a CompletedProcess.
 
@@ -612,44 +684,63 @@ def run_command(
         ]
         if live:
             return subprocess.run(cmd, check=False, timeout=timeout)
-        return subprocess.run(
-            cmd,
-            stdin=subprocess.DEVNULL,
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=timeout,
-            creationflags=_WIN_NO_WINDOW,
-        )
+        return _run_captured(cmd, timeout)
 
     if live:
         return subprocess.run(command, shell=True, check=False, timeout=timeout)
-    return subprocess.run(
-        command,
-        shell=True,
-        stdin=subprocess.DEVNULL,
-        text=True,
-        capture_output=True,
-        check=False,
-        timeout=timeout,
-    )
+    return _run_captured(command, timeout)
 
 
 def run_install_command(
     command: str, os_name: str, label: str
 ) -> subprocess.CompletedProcess:
     """Choose live vs progress mode automatically based on the command type."""
-    if _is_live_cmd(command):
+    if _is_live_cmd(command) or _sudo_will_prompt(command, os_name):
         return run_command_live(command, os_name, label)
     return run_command_progress(command, os_name, label)
 
 
-def command_ok(command: str, os_name: str) -> bool:
-    """Return True if *command* exits with code 0 within 8 seconds."""
+def _sudo_will_prompt(command: str, os_name: str) -> bool:
+    """True when *command* uses sudo and sudo needs to ask for a password.
+
+    The animated status line redraws over the password prompt, which then looks
+    like a hang: such commands must run attached to the terminal.
+    """
+    if os_name not in ("linux", "macos") or not re.search(r"\bsudo\b", command):
+        return False
+    if (hasattr(os, "geteuid") and os.geteuid() == 0) or not which("sudo"):
+        return False
     try:
+        return (
+            subprocess.run(
+                ["sudo", "-n", "true"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=8,
+            ).returncode
+            != 0
+        )
+    except Exception:
+        return True
+
+
+def command_ok(command: str, os_name: str) -> bool:
+    """Return True if *command* exits with code 0.
+
+    A command still running after 8 seconds counts as present when its binary
+    is on PATH: a slow shell start-up does not mean the program is missing.
+    """
+    try:
+        argv = _direct_argv(command, os_name)
+        if argv:
+            return _run_captured(argv, timeout=8).returncode == 0
         return (
             run_command(command, os_name, show_command=False, timeout=8).returncode == 0
         )
+    except subprocess.TimeoutExpired:
+        token = first_command_token(command)
+        return bool(token and which(token))
     except Exception:
         return False
 
@@ -715,10 +806,18 @@ def _is_live_cmd(command: str) -> bool:
     # bash -c "$(curl ...)"  or  bash -c '$(curl ...)'
     if re.search(r"bash\s+-c\s+.+curl", lower):
         return True
+    # S="$(curl ...)" && bash -c "$S"
+    if re.search(r"curl\b.*\bbash\s+-c\b", lower):
+        return True
     # PowerShell iex / irm (Windows)
     if re.search(r"\birm\b.*\|\s*iex\b", lower):
         return True
     return False
+
+
+# Exit codes meaning "ended by Ctrl+C": shell convention, POSIX signal death as
+# reported by subprocess, and Windows STATUS_CONTROL_C_EXIT.
+_INTERRUPTED_CODES = (130, -2, 0xC000013A)
 
 
 def run_command_live(
@@ -729,9 +828,17 @@ def run_command_live(
     Used for interactive shell scripts that break when captured via PIPE.
 
     Some installers (e.g. qwen) launch the tool interactively at the end of
-    their setup. Exit code 130 (SIGINT / Ctrl+C) is treated as success because
-    the binary is already installed — the user just exited that interactive session.
+    their setup. Leaving it with Ctrl+C is treated as success because the binary
+    is already installed — the user just exited that interactive session.
     """
+    # In "curl … | bash" the exit code is bash's: a failed download feeds it an
+    # empty script and looks like success. pipefail reports curl's error.
+    pipefail = (
+        os_name != "windows"
+        and re.search(r"curl\b.*\|\s*(bash|sh)\b", command) is not None
+        and which("bash") is not None
+    )
+
     # Show spinner immediately while the process is being created
     stop_ev = threading.Event()
     spin_thread = threading.Thread(
@@ -749,6 +856,8 @@ def run_command_live(
             command,
         ]
         process = subprocess.Popen(cmd)
+    elif pipefail:
+        process = subprocess.Popen(["bash", "-o", "pipefail", "-c", command])
     else:
         process = subprocess.Popen(command, shell=True)
 
@@ -765,12 +874,22 @@ def run_command_live(
     )
     print(_rule())
 
-    rc = process.wait()
+    # Ctrl+C reaches this process too: let the child handle it and keep waiting,
+    # so RivetRook itself survives.
+    while True:
+        try:
+            rc = process.wait()
+            break
+        except KeyboardInterrupt:
+            continue
 
     print(_rule())
-    # 130 = SIGINT (Ctrl+C): user exited the interactive session the installer launched.
+    # Ctrl+C: user exited the interactive session the installer launched.
     # The binary is already installed — treat this as success.
-    if rc == 130:
+    if rc in _INTERRUPTED_CODES and _is_live_cmd(command):
+        rc = 0
+    # curl's "write error": the script ended (successfully) before reading it all.
+    if pipefail and rc == 23:
         rc = 0
 
     sym = _ok("✔") if rc == 0 else _err("✘")
@@ -1080,14 +1199,14 @@ def _ensure_path_line(file_path: Path, export_line: str) -> bool:
     Returns True when the line was added, False when it was already there.
     Creates the file if it does not exist.
     """
-    existing = ""
-    if file_path.exists():
-        existing = file_path.read_text(encoding="utf-8", errors="ignore")
-        if export_line in existing:
-            return False
-    if existing and not existing.endswith("\n"):
-        existing += "\n"
-    file_path.write_text(existing + export_line + "\n", encoding="utf-8")
+    # Bytes and append only: the user's file may not be valid UTF-8.
+    line = export_line.encode("utf-8")
+    existing = file_path.read_bytes() if file_path.exists() else b""
+    if line in existing:
+        return False
+    lead = b"\n" if existing and not existing.endswith(b"\n") else b""
+    with open(str(file_path), "ab") as fh:
+        fh.write(lead + line + b"\n")
     return True
 
 
@@ -1248,12 +1367,44 @@ def _direct_argv(command: str, os_name: str) -> Optional[List[str]]:
     if not path:
         return None
     if os_name == "windows" and Path(path).suffix.lower() not in (".exe", ".com"):
-        return None
+        target = _npm_shim_argv(path)
+        return target + parts[1:] if target else None
     return [path] + parts[1:]
 
 
+# What npm's generated .cmd shims run, and the CLI script inside npm.cmd itself.
+_NPM_SHIM_RE = re.compile(r'"%dp0%\\([^"%]+)"\s+%\*')
+_NPM_CLI_RE = re.compile(r'"NPM_CLI_JS=%~dp0\\([^"%]+)"')
+
+
+def _npm_shim_argv(path: str) -> Optional[List[str]]:
+    """Return the argv behind an npm ``.cmd`` shim, or None when it is not one."""
+    if Path(path).suffix.lower() != ".cmd":
+        return None
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    m = _NPM_SHIM_RE.search(text) or _NPM_CLI_RE.search(text)
+    if not m:
+        return None
+    folder = Path(path).parent
+    target = folder / m.group(1)
+    if not target.is_file():
+        return None
+    if target.suffix.lower() == ".exe":
+        return [str(target)]
+    if target.suffix.lower() not in (".js", ".mjs", ".cjs"):
+        return None
+    local_node = folder / "node.exe"
+    node = str(local_node) if local_node.is_file() else which("node")
+    if not node or Path(node).suffix.lower() != ".exe":
+        return None
+    return [node, str(target)]
+
+
 def _probe_version(
-    probe: str, os_name: str, use_profile: bool = False
+    probe: str, os_name: str, use_profile: bool = False, timeout: float = 4
 ) -> Optional[str]:
     """Run *probe* and return the first line of its output, or None on failure.
 
@@ -1263,20 +1414,10 @@ def _probe_version(
     argv = None if use_profile else _direct_argv(probe, os_name)
     try:
         if argv:
-            result = subprocess.run(
-                argv,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                check=False,
-                timeout=4,
-                creationflags=_WIN_NO_WINDOW,
-            )
+            result = _run_captured(argv, timeout)
         else:
             cmd = command_in_profile_shell(probe, os_name) if use_profile else probe
-            result = run_command(cmd, os_name, show_command=False, timeout=4)
+            result = run_command(cmd, os_name, show_command=False, timeout=timeout)
     except Exception:
         return None
     if result.returncode != 0:
@@ -1287,10 +1428,40 @@ def _probe_version(
     return text.splitlines()[0].strip() if text else _t("installed")
 
 
+def _detected_by_path(tool_block: Dict, os_name: str) -> bool:
+    """True when one of the block's ``detect_paths`` for this OS exists.
+
+    For apps that put no binary on PATH (macOS bundles, Windows GUI installs).
+    """
+    paths = (tool_block.get("detect_paths") or {}).get(os_name) or []
+    return any(os.path.exists(os.path.expandvars(os.path.expanduser(p))) for p in paths)
+
+
 def detect_tool_version(
     tool_name: str, tool_block: Dict, os_name: str
 ) -> Optional[str]:
-    """Return a version string for *tool_name*, or None if not installed.
+    """Return a version string for *tool_name*, or None if not installed."""
+    version = _detect_version_by_command(tool_block, os_name)
+    if version is None and _detected_by_path(tool_block, os_name):
+        return _t("installed")
+    return version
+
+
+def _version_command(tool_block: Dict, os_name: str) -> Optional[str]:
+    """The ``version_cmd`` for this OS (a string or a dict with OS keys)."""
+    raw = tool_block.get("version_cmd")
+    if isinstance(raw, dict):
+        return raw.get(os_name) or raw.get("all")
+    return raw or None
+
+
+# A PowerShell start-up alone may take several seconds on a busy machine, so
+# the probes of one tool share this budget instead of getting 4 s each.
+_PROBE_BUDGET = 12.0
+
+
+def _detect_version_by_command(tool_block: Dict, os_name: str) -> Optional[str]:
+    """Detect a tool through its commands (see detect_tool_version).
 
     Detection strategy (in order):
     1. If ``version_cmd`` is set: run it, optionally filter with
@@ -1312,15 +1483,10 @@ def detect_tool_version(
     version_cmd_raw = tool_block.get("version_cmd")
     version_regex = tool_block.get("version_regex")
     if version_cmd_raw:
-        if isinstance(version_cmd_raw, dict):
-            version_cmd = (
-                version_cmd_raw.get(os_name)
-                or version_cmd_raw.get("all")
-            )
-        else:
-            version_cmd = version_cmd_raw
-        if version_cmd:
-            raw = _probe_version(version_cmd, os_name, use_profile=False)
+        version_cmd = _version_command(tool_block, os_name)
+        # No shell (and its start-up cost) for a binary that is not on PATH.
+        if version_cmd and which(first_command_token(version_cmd) or ""):
+            raw = _probe_version(version_cmd, os_name, timeout=_PROBE_BUDGET)
             if raw and version_regex:
                 m = re.search(version_regex, raw)
                 if m:
@@ -1356,8 +1522,13 @@ def detect_tool_version(
     in_path = bool(token and which(token))
 
     if in_path:
+        deadline = time.time() + _PROBE_BUDGET
         for probe in probes:
-            v = _probe_version(probe, os_name, use_profile=False)
+            left = deadline - time.time()
+            if left <= 0:
+                break
+            direct = _direct_argv(probe, os_name) is not None
+            v = _probe_version(probe, os_name, timeout=min(left, 8 if direct else 10))
             if v:
                 return v
 
@@ -1399,7 +1570,10 @@ def tool_access_state(tool_block: Dict, os_name: str) -> str:
     token = first_command_token(run_cmd)
     if not token:
         return "unknown"
-    if which(token):
+    version_token = first_command_token(_version_command(tool_block, os_name) or "")
+    if which(token) or (version_token and which(version_token)):
+        return "current"
+    if _detected_by_path(tool_block, os_name):
         return "current"
     if binary_available_in_profile_shell(token, os_name):
         return "profile"
@@ -1426,21 +1600,25 @@ def _node_major_version(os_name: str) -> Optional[int]:
         return None
 
 
+# Full path to n: sudo's secure_path does not include the user's npm prefix.
+_N_LTS = 'npm install -g n && sudo "$(npm prefix -g)/bin/n" lts'
+
+
 def _node_upgrade_cmd(os_name: str, linux_family: Optional[str]) -> Optional[str]:
     """Return the command to upgrade Node.js to LTS for the current platform."""
     if os_name == "linux":
         family = linux_family or ""
         if family in ("debian",):
             # apt path: install via n (cross-distro, works on any Debian/Ubuntu)
-            return "npm install -g n && sudo n lts"
+            return _N_LTS
         if family in ("fedora",):
-            return "npm install -g n && sudo n lts"
+            return _N_LTS
         if family in ("arch",):
             return "sudo pacman -Sy --noconfirm nodejs npm"
         # Unknown distro: fallback to n
-        return "npm install -g n && sudo n lts"
+        return _N_LTS
     if os_name == "macos":
-        return "npm install -g n && sudo n lts"
+        return _N_LTS
     if os_name == "windows":
         return "winget install -e --id OpenJS.NodeJS.LTS"
     return None
@@ -1472,7 +1650,9 @@ def check_node_version_for_npm(os_name: str, linux_family: Optional[str]) -> boo
         _t("upgrade_node_now"), default_yes=True
     ):
         print()
-        result = run_command_progress(upgrade_cmd, os_name, _t("updating_node"))
+        # "npm install -g n" needs a writable prefix (no-op on Windows).
+        ensure_npm_user_prefix(os_name)
+        result = run_install_command(upgrade_cmd, os_name, _t("updating_node"))
         if result.returncode != 0:
             print("  {} {}".format(_err("✘"), _t("node_upgrade_failed")))
             print("  {} {}".format(_dim("↳"), _t("try_manually_cmd", _info(upgrade_cmd))))
@@ -1647,7 +1827,11 @@ def _ensure_path_entry(directory: str, os_name: str) -> bool:
             except FileNotFoundError:
                 reg_value, reg_type = "", winreg.REG_EXPAND_SZ
 
-            reg_parts = [p.lower().rstrip("\\") for p in reg_value.split(";") if p.strip()]
+            reg_parts = [
+                os.path.expandvars(p).lower().rstrip("\\")
+                for p in reg_value.split(";")
+                if p.strip()
+            ]
 
             if expanded_lower not in reg_parts:
                 # Append to the registry value
@@ -2009,11 +2193,12 @@ def _rivetrook_git_root(script_path: Path) -> Optional[Path]:
     repository (e.g. a dotfiles repo in $HOME) is never pulled.
     """
     root = script_path.parent.parent
-    if not (root / ".git").exists() or not which("git"):
+    git = which("git")
+    if not (root / ".git").exists() or not git:
         return None
     try:
         proc = subprocess.run(
-            ["git", "-C", str(root), "remote", "get-url", "origin"],
+            [git, "-C", str(root), "remote", "get-url", "origin"],
             capture_output=True,
             text=True,
             timeout=10,
@@ -2094,7 +2279,7 @@ def apply_self_update(remote_version: str, update_config: bool) -> List[str]:
     if repo_root:
         try:
             proc = subprocess.run(
-                ["git", "-C", str(repo_root), "pull", "--ff-only"],
+                [which("git") or "git", "-C", str(repo_root), "pull", "--ff-only"],
                 capture_output=True,
                 text=True,
                 timeout=120,
@@ -2362,6 +2547,16 @@ def _api_key_configured(cfg: Dict) -> bool:
     return False
 
 
+def _write_private_text(path: Path, text: str) -> None:
+    """Write a file holding a secret: readable by its owner only."""
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+        if os.name == "posix":
+            os.fchmod(fh.fileno(), 0o600)  # the file may already exist, more open
+        fh.truncate(0)
+        fh.write(text)
+
+
 def configure_api_key(tool_name: str, cfg: Dict, os_name: str) -> None:
     """Prompt for an API key, save it to the settings file, and persist to shell profiles."""
     env_var = cfg.get("env_var", "")
@@ -2386,13 +2581,15 @@ def configure_api_key(tool_name: str, cfg: Dict, os_name: str) -> None:
             settings_file.parent.mkdir(parents=True, exist_ok=True)
             existing: Dict = {}
             if settings_file.exists():
-                try:
-                    existing = json.loads(settings_file.read_text(encoding="utf-8"))
-                except Exception:
-                    pass
+                # An unreadable file is reported, never replaced: it holds
+                # the user's other settings.
+                text = settings_file.read_text(encoding="utf-8-sig")
+                existing = json.loads(text) if text.strip() else {}
+                if not isinstance(existing, dict):
+                    raise ValueError("not a JSON object")
             existing[settings_key] = api_key
-            settings_file.write_text(
-                json.dumps(existing, indent=2) + "\n", encoding="utf-8"
+            _write_private_text(
+                settings_file, json.dumps(existing, indent=2, ensure_ascii=False) + "\n"
             )
             print("  {} {}".format(_ok("✔"), _t("saved_at", _dim(str(settings_file)))))
         except Exception as exc:
@@ -2400,22 +2597,24 @@ def configure_api_key(tool_name: str, cfg: Dict, os_name: str) -> None:
 
     # ── Persist export in shell RC files ────────────────────────────────────
     if env_var and os_name in ("linux", "macos"):
-        export_line = 'export {}="{}"'.format(env_var, api_key)
+        # Quoted: the key is data and must never be expanded by the shell.
+        export_line = "export {}={}".format(env_var, shlex.quote(api_key)).encode("utf-8")
+        previous_re = re.compile(
+            r"^\s*export\s+{}=".format(re.escape(env_var)).encode("utf-8")
+        )
         rc_files = [Path.home() / f for f in (".bashrc", ".zshrc", ".profile")]
         changed = False
         for rc in rc_files:
             if not rc.exists():
                 continue
             try:
-                lines = rc.read_text(encoding="utf-8", errors="ignore").splitlines()
+                # Bytes: the user's file may not be valid UTF-8.
+                lines = rc.read_bytes().split(b"\n")
                 # Remove any previous value for this var
-                lines = [
-                    l
-                    for l in lines
-                    if not re.match(r"^\s*export\s+{}=".format(re.escape(env_var)), l)
-                ]
-                lines.append(export_line)
-                rc.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                lines = [ln for ln in lines if not previous_re.match(ln)]
+                while lines and not lines[-1].strip():
+                    lines.pop()
+                rc.write_bytes(b"\n".join(lines + [export_line]) + b"\n")
                 changed = True
             except Exception:
                 continue
@@ -2644,7 +2843,9 @@ def ensure_prerequisite(
     pre_name = pre.get("name", "Prerequisito")
     checks = pre.get("check", [])
 
-    all_ok = all(command_ok(ch, os_name) for ch in checks)
+    # Checked in parallel: npm alone takes a second or more to start.
+    with ThreadPoolExecutor(max_workers=max(1, len(checks))) as pool:
+        all_ok = all(list(pool.map(lambda ch: command_ok(ch, os_name), checks)))
 
     if all_ok:
         return
@@ -2745,7 +2946,7 @@ def choose_tool(names: List[str]) -> Optional[List[str]]:
         error = False
         for token in tokens:
             token_lower = token.lower()
-            if token.isdigit():
+            if token.isdecimal():
                 pos = int(token) - 1
                 if 0 <= pos < len(names):
                     tool = names[pos]
@@ -3111,12 +3312,12 @@ def manage_tools(config: Dict, os_name: str, linux_family: Optional[str]) -> Non
                             )
                         )
                 else:
-                    if not (needs_reload or bin_path):
+                    if not bin_path:
                         repaired = _repair_missing_binary_path(action_cmd, run_bin, os_name)
                         if repaired:
                             bin_path = which(run_bin)
                             needs_reload = needs_reload or tool_access_state(tool_block, os_name) == "profile"
-                    if needs_reload or bin_path:
+                    if bin_path or tool_access_state(tool_block, os_name) == "profile":
                         print("  {} [{}] {}".format(_ok("✔"), _bold(selected), _t("installed_excl")))
                     else:
                         print(
@@ -3125,17 +3326,8 @@ def manage_tools(config: Dict, os_name: str, linux_family: Optional[str]) -> Non
                             )
                         )
 
-                if needs_reload or (not new_version and bin_path):
-                    if bin_path:
-                        print("  {}   {}".format(_dim(" "), _t("binary_label", _dim(bin_path))))
-                    _pending_reload = True
-                    if not batch and ask_yes_no(
-                        _t("reload_shell", _bold(run_bin)),
-                        default_yes=True,
-                    ):
-                        _exec_shell_reload(os_name)
-
                 # ── Offer API key setup right after a fresh install ──────────────
+                # Before the reload below, which replaces this process.
                 if (
                     action_key == "install"
                     and not batch
@@ -3147,6 +3339,16 @@ def manage_tools(config: Dict, os_name: str, linux_family: Optional[str]) -> Non
                         default_yes=True,
                     ):
                         configure_api_key(selected, cfg_block, os_name)
+
+                if needs_reload or (not new_version and bin_path):
+                    if bin_path:
+                        print("  {}   {}".format(_dim(" "), _t("binary_label", _dim(bin_path))))
+                    _pending_reload = True
+                    if not batch and ask_yes_no(
+                        _t("reload_shell", _bold(run_bin)),
+                        default_yes=True,
+                    ):
+                        _exec_shell_reload(os_name)
             return True
         else:
             print(
@@ -3220,6 +3422,14 @@ def manage_tools(config: Dict, os_name: str, linux_family: Optional[str]) -> Non
                     return
             else:
                 if any(version_map.get(n) != previous.get(n) for n in selected_names):
+                    return
+                # Already at the newest version: nothing will change by waiting.
+                if all(
+                    latest_map.get(n)
+                    and installed_version_number(version_map.get(n))
+                    and not is_update_available(version_map.get(n), latest_map.get(n))
+                    for n in selected_names
+                ):
                     return
 
             if i < attempts - 1:
@@ -3374,7 +3584,16 @@ def main() -> None:
     os.system("cls" if sys.platform == "win32" else "clear")
     script_dir = Path(__file__).resolve().parent
     config_path = Path(sys.argv[1]) if len(sys.argv) > 1 else script_dir / "config.json"
-    config = load_config(str(config_path))
+    try:
+        config = load_config(str(config_path))
+    except (OSError, ValueError) as exc:
+        # No strings are loaded yet: say it in both languages.
+        print(
+            "\n  {} Configuração inválida / Invalid config: {}\n    {}\n".format(
+                _err("✘"), config_path, exc
+            )
+        )
+        sys.exit(1)
 
     # Check GitHub for a newer RivetRook in the background (while the user picks
     # the language on the first run).

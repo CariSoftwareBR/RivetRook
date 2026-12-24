@@ -431,7 +431,7 @@
         "all": "npm install -g @kilocode/cli"
       },
       "upgrade": {
-        "all": null
+        "all": "npm install -g @kilocode/cli@latest"
       },
       "run": "kilocode",
       "uninstall": {
@@ -492,11 +492,13 @@
       },
       "install": {
         "windows": "curl.exe -fsSL -o \"$env:TEMP\\install-qwen.bat\" https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen.bat; if ($LASTEXITCODE -ne 0) { exit 1 }; & \"$env:TEMP\\install-qwen.bat\" --source qwenchat 2>&1 | Out-Host; if ((Test-Path \"$env:APPDATA\\npm\\qwen.cmd\") -or (Test-Path \"$env:LOCALAPPDATA\\Programs\\Qwen\\qwen.exe\") -or (Get-Command qwen -ErrorAction SilentlyContinue)) { exit 0 } else { exit 1 }",
-        "macos": "bash -c \"$(curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen.sh)\" -s --source qwenchat",
-        "linux": "bash -c \"$(curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen.sh)\" -s --source qwenchat"
+        "macos": "SCRIPT=\"$(curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen.sh)\" && bash -c \"$SCRIPT\" -s --source qwenchat",
+        "linux": "SCRIPT=\"$(curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen.sh)\" && bash -c \"$SCRIPT\" -s --source qwenchat"
       },
       "upgrade": {
-        "all": null
+        "windows": "curl.exe -fsSL -o \"$env:TEMP\\install-qwen.bat\" https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen.bat; if ($LASTEXITCODE -ne 0) { exit 1 }; & \"$env:TEMP\\install-qwen.bat\" --source qwenchat 2>&1 | Out-Host; if ((Test-Path \"$env:APPDATA\\npm\\qwen.cmd\") -or (Test-Path \"$env:LOCALAPPDATA\\Programs\\Qwen\\qwen.exe\") -or (Get-Command qwen -ErrorAction SilentlyContinue)) { exit 0 } else { exit 1 }",
+        "macos": "SCRIPT=\"$(curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen.sh)\" && bash -c \"$SCRIPT\" -s --source qwenchat",
+        "linux": "SCRIPT=\"$(curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen.sh)\" && bash -c \"$SCRIPT\" -s --source qwenchat"
       },
       "run": "qwen",
       "latest": {
@@ -567,27 +569,17 @@
       "description": "CLI de codificação com integração nativa ao shell e fluxo conversacional",
       "description_en": "Coding CLI with native shell integration and conversational flow",
       "needs_git": 0,
-      "path_entry": {
-        "windows": "%USERPROFILE%\\.forge\\bin"
-      },
       "install": {
-        "linux": "curl -fsSL https://forgecode.dev/cli | sh",
-        "macos": "curl -fsSL https://forgecode.dev/cli | sh",
-        "windows": "irm https://forgecode.dev/cli.ps1 | iex"
+        "all": "npm install -g forgecode"
       },
       "upgrade": {
-        "linux": "curl -fsSL https://forgecode.dev/cli | sh",
-        "macos": "curl -fsSL https://forgecode.dev/cli | sh",
-        "windows": "irm https://forgecode.dev/cli.ps1 | iex"
+        "all": "npm install -g forgecode@latest"
       },
       "run": "forge",
-      "latest": {
-        "npm": "forgecode"
-      },
       "uninstall": {
-        "windows": "if (Test-Path \"$env:USERPROFILE\\.forge\\bin\\forge.exe\") { Remove-Item -Force \"$env:USERPROFILE\\.forge\\bin\\forge.exe\" }; exit 0",
-        "macos": "([ -f /usr/local/bin/forge ] && sudo rm -f /usr/local/bin/forge || true) && rm -f \"$HOME/.local/bin/forge\"",
-        "linux": "([ -f /usr/local/bin/forge ] && sudo rm -f /usr/local/bin/forge || true) && rm -f \"$HOME/.local/bin/forge\""
+        "windows": "npm uninstall -g forgecode; if (Test-Path \"$env:USERPROFILE\\.forge\\bin\\forge.exe\") { Remove-Item -Force \"$env:USERPROFILE\\.forge\\bin\\forge.exe\" }; exit 0",
+        "macos": "npm uninstall -g forgecode >/dev/null 2>&1; ([ -f /usr/local/bin/forge ] && sudo rm -f /usr/local/bin/forge || true) && rm -f \"$HOME/.local/bin/forge\"",
+        "linux": "npm uninstall -g forgecode >/dev/null 2>&1; ([ -f /usr/local/bin/forge ] && sudo rm -f /usr/local/bin/forge || true) && rm -f \"$HOME/.local/bin/forge\""
       }
     },
     "crush": {
@@ -710,31 +702,37 @@
       "needs_git": 0,
       "install": {
         "windows": "winget install -e --id Anysphere.Cursor",
-        "macos": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && curl -fsSL \"https://api2.cursor.sh/updates/download/golden/darwin-${ARCH}/cursor/stable\" -o /tmp/cursor.dmg && hdiutil attach /tmp/cursor.dmg -quiet && cp -R \"/Volumes/Cursor/Cursor.app\" /Applications/ && hdiutil detach \"/Volumes/Cursor\" -quiet && rm /tmp/cursor.dmg",
+        "macos": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && URL=\"https://api2.cursor.sh/updates/download/golden/darwin-${ARCH}/cursor/stable\" && [ -n \"$URL\" ] && TMP=$(mktemp -d) && mkdir \"$TMP/mnt\" && curl -fsSL \"$URL\" -o \"$TMP/app.dmg\" && hdiutil attach \"$TMP/app.dmg\" -readonly -nobrowse -quiet -mountpoint \"$TMP/mnt\" && APP_SRC=$(find \"$TMP/mnt\" -maxdepth 2 -name '*.app' | head -n1) && [ -n \"$APP_SRC\" ] && cp -R \"$APP_SRC\" /Applications/; RC=$?; hdiutil detach \"$TMP/mnt\" -quiet 2>/dev/null; rm -rf \"$TMP\"; exit $RC",
         "linux": {
-          "debian": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && curl -fsSL \"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-deb/cursor/stable\" -o /tmp/cursor.deb && sudo dpkg -i /tmp/cursor.deb && rm /tmp/cursor.deb",
-          "fedora": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && curl -fsSL \"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-rpm/cursor/stable\" -o /tmp/cursor.rpm && sudo rpm -i /tmp/cursor.rpm && rm /tmp/cursor.rpm",
-          "arch": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && curl -fsSL \"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-appimage/cursor/stable\" -o ~/.local/bin/cursor && chmod +x ~/.local/bin/cursor",
-          "default": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && curl -fsSL \"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-appimage/cursor/stable\" -o ~/.local/bin/cursor && chmod +x ~/.local/bin/cursor"
+          "debian": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && URL=\"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-deb/cursor/stable\" && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/app.deb\" && sudo dpkg -i \"$TMP/app.deb\"; RC=$?; rm -rf \"$TMP\"; exit $RC",
+          "fedora": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && URL=\"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-rpm/cursor/stable\" && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/app.rpm\" && sudo rpm -Uvh --replacepkgs \"$TMP/app.rpm\"; RC=$?; rm -rf \"$TMP\"; exit $RC",
+          "arch": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && URL=\"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-appimage/cursor/stable\" && BIN=\"$HOME/.local/bin/cursor\" && mkdir -p \"$HOME/.local/bin\" && curl -fsSL \"$URL\" -o \"$BIN.new\" && chmod +x \"$BIN.new\" && mv -f \"$BIN.new\" \"$BIN\"",
+          "default": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && URL=\"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-appimage/cursor/stable\" && BIN=\"$HOME/.local/bin/cursor\" && mkdir -p \"$HOME/.local/bin\" && curl -fsSL \"$URL\" -o \"$BIN.new\" && chmod +x \"$BIN.new\" && mv -f \"$BIN.new\" \"$BIN\""
         }
       },
       "upgrade": {
         "windows": "winget upgrade -e --id Anysphere.Cursor",
-        "macos": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && curl -fsSL \"https://api2.cursor.sh/updates/download/golden/darwin-${ARCH}/cursor/stable\" -o /tmp/cursor.dmg && hdiutil attach /tmp/cursor.dmg -quiet && cp -R \"/Volumes/Cursor/Cursor.app\" /Applications/ && hdiutil detach \"/Volumes/Cursor\" -quiet && rm /tmp/cursor.dmg",
+        "macos": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && URL=\"https://api2.cursor.sh/updates/download/golden/darwin-${ARCH}/cursor/stable\" && [ -n \"$URL\" ] && TMP=$(mktemp -d) && mkdir \"$TMP/mnt\" && curl -fsSL \"$URL\" -o \"$TMP/app.dmg\" && hdiutil attach \"$TMP/app.dmg\" -readonly -nobrowse -quiet -mountpoint \"$TMP/mnt\" && APP_SRC=$(find \"$TMP/mnt\" -maxdepth 2 -name '*.app' | head -n1) && [ -n \"$APP_SRC\" ] && cp -R \"$APP_SRC\" /Applications/; RC=$?; hdiutil detach \"$TMP/mnt\" -quiet 2>/dev/null; rm -rf \"$TMP\"; exit $RC",
         "linux": {
-          "debian": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && curl -fsSL \"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-deb/cursor/stable\" -o /tmp/cursor.deb && sudo dpkg -i /tmp/cursor.deb && rm /tmp/cursor.deb",
-          "fedora": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && curl -fsSL \"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-rpm/cursor/stable\" -o /tmp/cursor.rpm && sudo rpm -i /tmp/cursor.rpm && rm /tmp/cursor.rpm",
-          "arch": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && curl -fsSL \"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-appimage/cursor/stable\" -o ~/.local/bin/cursor && chmod +x ~/.local/bin/cursor",
-          "default": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && curl -fsSL \"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-appimage/cursor/stable\" -o ~/.local/bin/cursor && chmod +x ~/.local/bin/cursor"
+          "debian": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && URL=\"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-deb/cursor/stable\" && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/app.deb\" && sudo dpkg -i \"$TMP/app.deb\"; RC=$?; rm -rf \"$TMP\"; exit $RC",
+          "fedora": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && URL=\"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-rpm/cursor/stable\" && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/app.rpm\" && sudo rpm -Uvh --replacepkgs \"$TMP/app.rpm\"; RC=$?; rm -rf \"$TMP\"; exit $RC",
+          "arch": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && URL=\"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-appimage/cursor/stable\" && BIN=\"$HOME/.local/bin/cursor\" && mkdir -p \"$HOME/.local/bin\" && curl -fsSL \"$URL\" -o \"$BIN.new\" && chmod +x \"$BIN.new\" && mv -f \"$BIN.new\" \"$BIN\"",
+          "default": "ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') && URL=\"https://api2.cursor.sh/updates/download/golden/linux-${ARCH}-appimage/cursor/stable\" && BIN=\"$HOME/.local/bin/cursor\" && mkdir -p \"$HOME/.local/bin\" && curl -fsSL \"$URL\" -o \"$BIN.new\" && chmod +x \"$BIN.new\" && mv -f \"$BIN.new\" \"$BIN\""
         }
       },
       "run": "cursor",
+      "detect_paths": {
+        "macos": [
+          "/Applications/Cursor.app",
+          "/Applications/Grok Build.app"
+        ]
+      },
       "latest": {
-        "brew_cask": "cursor"
+        "brew_cask": "grok-build-app"
       },
       "uninstall": {
         "windows": "winget uninstall -e --id Anysphere.Cursor; exit 0",
-        "macos": "rm -rf \"/Applications/Cursor.app\"",
+        "macos": "rm -rf \"/Applications/Cursor.app\" \"/Applications/Grok Build.app\"",
         "linux": {
           "debian": "sudo apt-get remove -y cursor || sudo dpkg -r cursor || true",
           "fedora": "sudo dnf remove -y cursor || sudo rpm -e cursor || true",
@@ -776,26 +774,32 @@
       "category": "ide",
       "needs_git": 0,
       "install": {
-        "windows": "$json = Invoke-RestMethod -Uri 'https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest'; $list = $json.data.manifest.win32.download; $pref = @('va','sg','usttp','cn'); $entry = $null; foreach ($r in $pref) { $entry = $list | Where-Object { $_.region -eq $r } | Select-Object -First 1; if ($entry) { break } }; if (-not $entry) { $entry = $list[0] }; $url = $entry.'x64'; $out = \"$env:TEMP\\Trae-Setup-x64.exe\"; Invoke-WebRequest -Uri $url -OutFile $out; Start-Process -FilePath $out -Wait",
-        "macos": "CHIP=$([ \"$(uname -m)\" = \"x86_64\" ] && echo intel || echo apple) && URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.darwin.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"$CHIP\") && curl -fsSL \"$URL\" -o /tmp/trae.dmg && MNT=$(hdiutil attach /tmp/trae.dmg -quiet | awk '/\\/Volumes\\//{print $3; exit}') && APP_SRC=$(find \"$MNT\" -maxdepth 2 -name 'Trae.app' | head -n1) && [ -z \"$APP_SRC\" ] && APP_SRC=$(find \"$MNT\" -maxdepth 2 -name 'TRAE.app' | head -n1) && [ -n \"$APP_SRC\" ] && cp -R \"$APP_SRC\" /Applications/ && hdiutil detach \"$MNT\" -quiet && rm /tmp/trae.dmg",
+        "windows": "$ErrorActionPreference = 'Stop'; $json = Invoke-RestMethod -Uri 'https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest'; $list = $json.data.manifest.win32.download; $pref = @('va','sg','usttp','cn'); $entry = $null; foreach ($r in $pref) { $entry = $list | Where-Object { $_.region -eq $r } | Select-Object -First 1; if ($entry) { break } }; if (-not $entry) { $entry = $list[0] }; $url = $entry.'x64'; $out = \"$env:TEMP\\Trae-Setup-x64.exe\"; Invoke-WebRequest -Uri $url -OutFile $out; $p = Start-Process -FilePath $out -Wait -PassThru; Remove-Item $out -ErrorAction SilentlyContinue; exit $p.ExitCode",
+        "macos": "CHIP=$([ \"$(uname -m)\" = \"x86_64\" ] && echo intel || echo apple) && URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.darwin.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"$CHIP\") && [ -n \"$URL\" ] && TMP=$(mktemp -d) && mkdir \"$TMP/mnt\" && curl -fsSL \"$URL\" -o \"$TMP/app.dmg\" && hdiutil attach \"$TMP/app.dmg\" -readonly -nobrowse -quiet -mountpoint \"$TMP/mnt\" && APP_SRC=$(find \"$TMP/mnt\" -maxdepth 2 -name '*.app' | head -n1) && [ -n \"$APP_SRC\" ] && cp -R \"$APP_SRC\" /Applications/; RC=$?; hdiutil detach \"$TMP/mnt\" -quiet 2>/dev/null; rm -rf \"$TMP\"; exit $RC",
         "linux": {
-          "debian": "URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.linux.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"x64.deb\") && curl -fsSL \"$URL\" -o /tmp/trae.deb && sudo dpkg -i /tmp/trae.deb && rm /tmp/trae.deb",
-          "fedora": "URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.linux.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"x64.rpm\") && curl -fsSL \"$URL\" -o /tmp/trae.rpm && sudo rpm -Uvh --replacepkgs /tmp/trae.rpm && rm /tmp/trae.rpm",
+          "debian": "URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.linux.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"x64.deb\") && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/app.deb\" && sudo dpkg -i \"$TMP/app.deb\"; RC=$?; rm -rf \"$TMP\"; exit $RC",
+          "fedora": "URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.linux.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"x64.rpm\") && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/app.rpm\" && sudo rpm -Uvh --replacepkgs \"$TMP/app.rpm\"; RC=$?; rm -rf \"$TMP\"; exit $RC",
           "arch": "URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.linux.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"x64.tar.gz\") && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/trae.tar.gz\" && mkdir -p \"$HOME/.local/opt/trae\" \"$HOME/.local/bin\" && tar -xzf \"$TMP/trae.tar.gz\" -C \"$HOME/.local/opt/trae\" && BIN=$(find \"$HOME/.local/opt/trae\" -type f -name 'Trae' | head -n1) && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/trae\" -type f -name '*.AppImage' | head -n1); } && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/trae\" -type f -name 'trae' | head -n1); } && [ -n \"$BIN\" ] && chmod +x \"$BIN\" && ln -sf \"$BIN\" \"$HOME/.local/bin/trae\" && rm -rf \"$TMP\"",
           "default": "URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.linux.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"x64.tar.gz\") && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/trae.tar.gz\" && mkdir -p \"$HOME/.local/opt/trae\" \"$HOME/.local/bin\" && tar -xzf \"$TMP/trae.tar.gz\" -C \"$HOME/.local/opt/trae\" && BIN=$(find \"$HOME/.local/opt/trae\" -type f -name 'Trae' | head -n1) && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/trae\" -type f -name '*.AppImage' | head -n1); } && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/trae\" -type f -name 'trae' | head -n1); } && [ -n \"$BIN\" ] && chmod +x \"$BIN\" && ln -sf \"$BIN\" \"$HOME/.local/bin/trae\" && rm -rf \"$TMP\""
         }
       },
       "upgrade": {
-        "windows": "$json = Invoke-RestMethod -Uri 'https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest'; $list = $json.data.manifest.win32.download; $pref = @('va','sg','usttp','cn'); $entry = $null; foreach ($r in $pref) { $entry = $list | Where-Object { $_.region -eq $r } | Select-Object -First 1; if ($entry) { break } }; if (-not $entry) { $entry = $list[0] }; $url = $entry.'x64'; $out = \"$env:TEMP\\Trae-Setup-x64.exe\"; Invoke-WebRequest -Uri $url -OutFile $out; Start-Process -FilePath $out -Wait",
-        "macos": "CHIP=$([ \"$(uname -m)\" = \"x86_64\" ] && echo intel || echo apple) && URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.darwin.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"$CHIP\") && curl -fsSL \"$URL\" -o /tmp/trae.dmg && MNT=$(hdiutil attach /tmp/trae.dmg -quiet | awk '/\\/Volumes\\//{print $3; exit}') && APP_SRC=$(find \"$MNT\" -maxdepth 2 -name 'Trae.app' | head -n1) && [ -z \"$APP_SRC\" ] && APP_SRC=$(find \"$MNT\" -maxdepth 2 -name 'TRAE.app' | head -n1) && [ -n \"$APP_SRC\" ] && cp -R \"$APP_SRC\" /Applications/ && hdiutil detach \"$MNT\" -quiet && rm /tmp/trae.dmg",
+        "windows": "$ErrorActionPreference = 'Stop'; $json = Invoke-RestMethod -Uri 'https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest'; $list = $json.data.manifest.win32.download; $pref = @('va','sg','usttp','cn'); $entry = $null; foreach ($r in $pref) { $entry = $list | Where-Object { $_.region -eq $r } | Select-Object -First 1; if ($entry) { break } }; if (-not $entry) { $entry = $list[0] }; $url = $entry.'x64'; $out = \"$env:TEMP\\Trae-Setup-x64.exe\"; Invoke-WebRequest -Uri $url -OutFile $out; $p = Start-Process -FilePath $out -Wait -PassThru; Remove-Item $out -ErrorAction SilentlyContinue; exit $p.ExitCode",
+        "macos": "CHIP=$([ \"$(uname -m)\" = \"x86_64\" ] && echo intel || echo apple) && URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.darwin.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"$CHIP\") && [ -n \"$URL\" ] && TMP=$(mktemp -d) && mkdir \"$TMP/mnt\" && curl -fsSL \"$URL\" -o \"$TMP/app.dmg\" && hdiutil attach \"$TMP/app.dmg\" -readonly -nobrowse -quiet -mountpoint \"$TMP/mnt\" && APP_SRC=$(find \"$TMP/mnt\" -maxdepth 2 -name '*.app' | head -n1) && [ -n \"$APP_SRC\" ] && cp -R \"$APP_SRC\" /Applications/; RC=$?; hdiutil detach \"$TMP/mnt\" -quiet 2>/dev/null; rm -rf \"$TMP\"; exit $RC",
         "linux": {
-          "debian": "URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.linux.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"x64.deb\") && curl -fsSL \"$URL\" -o /tmp/trae.deb && sudo dpkg -i /tmp/trae.deb && rm /tmp/trae.deb",
-          "fedora": "URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.linux.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"x64.rpm\") && curl -fsSL \"$URL\" -o /tmp/trae.rpm && sudo rpm -Uvh --replacepkgs /tmp/trae.rpm && rm /tmp/trae.rpm",
+          "debian": "URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.linux.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"x64.deb\") && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/app.deb\" && sudo dpkg -i \"$TMP/app.deb\"; RC=$?; rm -rf \"$TMP\"; exit $RC",
+          "fedora": "URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.linux.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"x64.rpm\") && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/app.rpm\" && sudo rpm -Uvh --replacepkgs \"$TMP/app.rpm\"; RC=$?; rm -rf \"$TMP\"; exit $RC",
           "arch": "URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.linux.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"x64.tar.gz\") && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/trae.tar.gz\" && mkdir -p \"$HOME/.local/opt/trae\" \"$HOME/.local/bin\" && tar -xzf \"$TMP/trae.tar.gz\" -C \"$HOME/.local/opt/trae\" && BIN=$(find \"$HOME/.local/opt/trae\" -type f -name 'Trae' | head -n1) && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/trae\" -type f -name '*.AppImage' | head -n1); } && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/trae\" -type f -name 'trae' | head -n1); } && [ -n \"$BIN\" ] && chmod +x \"$BIN\" && ln -sf \"$BIN\" \"$HOME/.local/bin/trae\" && rm -rf \"$TMP\"",
           "default": "URL=$(node -e \"fetch('https://icube-normal.trae.ai/icube/api/v1/native/version/trae/latest').then(r=>r.json()).then(j=>{const d=j.data.manifest.linux.download; const p=['va','sg','usttp','cn']; const e=p.map(r=>d.find(x=>x.region===r)).find(Boolean)||d[0]; console.log(e[process.argv[1]]);})\" \"x64.tar.gz\") && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/trae.tar.gz\" && mkdir -p \"$HOME/.local/opt/trae\" \"$HOME/.local/bin\" && tar -xzf \"$TMP/trae.tar.gz\" -C \"$HOME/.local/opt/trae\" && BIN=$(find \"$HOME/.local/opt/trae\" -type f -name 'Trae' | head -n1) && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/trae\" -type f -name '*.AppImage' | head -n1); } && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/trae\" -type f -name 'trae' | head -n1); } && [ -n \"$BIN\" ] && chmod +x \"$BIN\" && ln -sf \"$BIN\" \"$HOME/.local/bin/trae\" && rm -rf \"$TMP\""
         }
       },
       "run": "trae",
+      "detect_paths": {
+        "macos": [
+          "/Applications/Trae.app",
+          "/Applications/TRAE.app"
+        ]
+      },
       "latest": {
         "brew_cask": "trae"
       },
@@ -818,31 +822,43 @@
       "needs_git": 0,
       "skip_version_probe": true,
       "install": {
-        "windows": "$url = 'https://opencode.ai/br/download/stable/windows-x64-nsis'; $out = \"$env:TEMP\\OpenCodeDesktopSetup.exe\"; Invoke-WebRequest -Uri $url -OutFile $out; Start-Process -FilePath $out -Wait",
-        "macos": "ARCH=$(uname -m) && URL=$([ \"$ARCH\" = \"x86_64\" ] && echo 'https://opencode.ai/download/stable/darwin-x64-dmg' || echo 'https://opencode.ai/download/stable/darwin-aarch64-dmg') && curl -fsSL \"$URL\" -o /tmp/opencode-desktop.dmg && MNT=$(hdiutil attach /tmp/opencode-desktop.dmg -quiet | awk '/\\/Volumes\\//{print $3; exit}') && APP_SRC=$(find \"$MNT\" -maxdepth 2 -name '*.app' | head -n1) && [ -n \"$APP_SRC\" ] && cp -R \"$APP_SRC\" /Applications/ && hdiutil detach \"$MNT\" -quiet && rm /tmp/opencode-desktop.dmg",
+        "windows": "$ErrorActionPreference = 'Stop'; $url = 'https://opencode.ai/br/download/stable/windows-x64-nsis'; $out = \"$env:TEMP\\OpenCodeDesktopSetup.exe\"; Invoke-WebRequest -Uri $url -OutFile $out; $p = Start-Process -FilePath $out -Wait -PassThru; Remove-Item $out -ErrorAction SilentlyContinue; exit $p.ExitCode",
+        "macos": "ARCH=$(uname -m) && URL=$([ \"$ARCH\" = \"x86_64\" ] && echo 'https://opencode.ai/download/stable/darwin-x64-dmg' || echo 'https://opencode.ai/download/stable/darwin-aarch64-dmg') && [ -n \"$URL\" ] && TMP=$(mktemp -d) && mkdir \"$TMP/mnt\" && curl -fsSL \"$URL\" -o \"$TMP/app.dmg\" && hdiutil attach \"$TMP/app.dmg\" -readonly -nobrowse -quiet -mountpoint \"$TMP/mnt\" && APP_SRC=$(find \"$TMP/mnt\" -maxdepth 2 -name '*.app' | head -n1) && [ -n \"$APP_SRC\" ] && cp -R \"$APP_SRC\" /Applications/; RC=$?; hdiutil detach \"$TMP/mnt\" -quiet 2>/dev/null; rm -rf \"$TMP\"; exit $RC",
         "linux": {
-          "debian": "URL='https://opencode.ai/download/stable/linux-x64-deb' && curl -fsSL \"$URL\" -o /tmp/opencode-desktop.deb && sudo dpkg -i /tmp/opencode-desktop.deb && rm /tmp/opencode-desktop.deb",
-          "fedora": "URL='https://opencode.ai/download/stable/linux-x64-rpm' && curl -fsSL \"$URL\" -o /tmp/opencode-desktop.rpm && sudo rpm -Uvh --replacepkgs /tmp/opencode-desktop.rpm && rm /tmp/opencode-desktop.rpm",
-          "arch": "URL='https://opencode.ai/download/stable/linux-x64-appimage' && mkdir -p \"$HOME/.local/bin\" && curl -fsSL \"$URL\" -o \"$HOME/.local/bin/opencode-desktop\" && chmod +x \"$HOME/.local/bin/opencode-desktop\"",
-          "default": "URL='https://opencode.ai/download/stable/linux-x64-appimage' && mkdir -p \"$HOME/.local/bin\" && curl -fsSL \"$URL\" -o \"$HOME/.local/bin/opencode-desktop\" && chmod +x \"$HOME/.local/bin/opencode-desktop\""
+          "debian": "URL='https://opencode.ai/download/stable/linux-x64-deb' && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/app.deb\" && sudo dpkg -i \"$TMP/app.deb\"; RC=$?; rm -rf \"$TMP\"; exit $RC",
+          "fedora": "URL='https://opencode.ai/download/stable/linux-x64-rpm' && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/app.rpm\" && sudo rpm -Uvh --replacepkgs \"$TMP/app.rpm\"; RC=$?; rm -rf \"$TMP\"; exit $RC",
+          "arch": "URL='https://opencode.ai/download/stable/linux-x64-appimage' && BIN=\"$HOME/.local/bin/opencode-desktop\" && mkdir -p \"$HOME/.local/bin\" && curl -fsSL \"$URL\" -o \"$BIN.new\" && chmod +x \"$BIN.new\" && mv -f \"$BIN.new\" \"$BIN\"",
+          "default": "URL='https://opencode.ai/download/stable/linux-x64-appimage' && BIN=\"$HOME/.local/bin/opencode-desktop\" && mkdir -p \"$HOME/.local/bin\" && curl -fsSL \"$URL\" -o \"$BIN.new\" && chmod +x \"$BIN.new\" && mv -f \"$BIN.new\" \"$BIN\""
         }
       },
       "upgrade": {
-        "windows": "$url = 'https://opencode.ai/br/download/stable/windows-x64-nsis'; $out = \"$env:TEMP\\OpenCodeDesktopSetup.exe\"; Invoke-WebRequest -Uri $url -OutFile $out; Start-Process -FilePath $out -Wait",
-        "macos": "ARCH=$(uname -m) && URL=$([ \"$ARCH\" = \"x86_64\" ] && echo 'https://opencode.ai/download/stable/darwin-x64-dmg' || echo 'https://opencode.ai/download/stable/darwin-aarch64-dmg') && curl -fsSL \"$URL\" -o /tmp/opencode-desktop.dmg && MNT=$(hdiutil attach /tmp/opencode-desktop.dmg -quiet | awk '/\\/Volumes\\//{print $3; exit}') && APP_SRC=$(find \"$MNT\" -maxdepth 2 -name '*.app' | head -n1) && [ -n \"$APP_SRC\" ] && cp -R \"$APP_SRC\" /Applications/ && hdiutil detach \"$MNT\" -quiet && rm /tmp/opencode-desktop.dmg",
+        "windows": "$ErrorActionPreference = 'Stop'; $url = 'https://opencode.ai/br/download/stable/windows-x64-nsis'; $out = \"$env:TEMP\\OpenCodeDesktopSetup.exe\"; Invoke-WebRequest -Uri $url -OutFile $out; $p = Start-Process -FilePath $out -Wait -PassThru; Remove-Item $out -ErrorAction SilentlyContinue; exit $p.ExitCode",
+        "macos": "ARCH=$(uname -m) && URL=$([ \"$ARCH\" = \"x86_64\" ] && echo 'https://opencode.ai/download/stable/darwin-x64-dmg' || echo 'https://opencode.ai/download/stable/darwin-aarch64-dmg') && [ -n \"$URL\" ] && TMP=$(mktemp -d) && mkdir \"$TMP/mnt\" && curl -fsSL \"$URL\" -o \"$TMP/app.dmg\" && hdiutil attach \"$TMP/app.dmg\" -readonly -nobrowse -quiet -mountpoint \"$TMP/mnt\" && APP_SRC=$(find \"$TMP/mnt\" -maxdepth 2 -name '*.app' | head -n1) && [ -n \"$APP_SRC\" ] && cp -R \"$APP_SRC\" /Applications/; RC=$?; hdiutil detach \"$TMP/mnt\" -quiet 2>/dev/null; rm -rf \"$TMP\"; exit $RC",
         "linux": {
-          "debian": "URL='https://opencode.ai/download/stable/linux-x64-deb' && curl -fsSL \"$URL\" -o /tmp/opencode-desktop.deb && sudo dpkg -i /tmp/opencode-desktop.deb && rm /tmp/opencode-desktop.deb",
-          "fedora": "URL='https://opencode.ai/download/stable/linux-x64-rpm' && curl -fsSL \"$URL\" -o /tmp/opencode-desktop.rpm && sudo rpm -Uvh --replacepkgs /tmp/opencode-desktop.rpm && rm /tmp/opencode-desktop.rpm",
-          "arch": "URL='https://opencode.ai/download/stable/linux-x64-appimage' && mkdir -p \"$HOME/.local/bin\" && curl -fsSL \"$URL\" -o \"$HOME/.local/bin/opencode-desktop\" && chmod +x \"$HOME/.local/bin/opencode-desktop\"",
-          "default": "URL='https://opencode.ai/download/stable/linux-x64-appimage' && mkdir -p \"$HOME/.local/bin\" && curl -fsSL \"$URL\" -o \"$HOME/.local/bin/opencode-desktop\" && chmod +x \"$HOME/.local/bin/opencode-desktop\""
+          "debian": "URL='https://opencode.ai/download/stable/linux-x64-deb' && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/app.deb\" && sudo dpkg -i \"$TMP/app.deb\"; RC=$?; rm -rf \"$TMP\"; exit $RC",
+          "fedora": "URL='https://opencode.ai/download/stable/linux-x64-rpm' && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/app.rpm\" && sudo rpm -Uvh --replacepkgs \"$TMP/app.rpm\"; RC=$?; rm -rf \"$TMP\"; exit $RC",
+          "arch": "URL='https://opencode.ai/download/stable/linux-x64-appimage' && BIN=\"$HOME/.local/bin/opencode-desktop\" && mkdir -p \"$HOME/.local/bin\" && curl -fsSL \"$URL\" -o \"$BIN.new\" && chmod +x \"$BIN.new\" && mv -f \"$BIN.new\" \"$BIN\"",
+          "default": "URL='https://opencode.ai/download/stable/linux-x64-appimage' && BIN=\"$HOME/.local/bin/opencode-desktop\" && mkdir -p \"$HOME/.local/bin\" && curl -fsSL \"$URL\" -o \"$BIN.new\" && chmod +x \"$BIN.new\" && mv -f \"$BIN.new\" \"$BIN\""
         }
       },
-      "run": "OpenCode",
+      "run": "opencode-desktop",
+      "detect_paths": {
+        "windows": [
+          "%LOCALAPPDATA%\\Programs\\@opencode-aidesktop\\opencode-desktop.exe"
+        ],
+        "macos": [
+          "/Applications/OpenCode.app",
+          "/Applications/OpenCode Desktop.app"
+        ],
+        "linux": [
+          "/usr/share/applications/opencode-desktop.desktop"
+        ]
+      },
       "latest": {
         "brew_cask": "opencode-desktop"
       },
       "uninstall": {
-        "windows": "winget uninstall -e --id Anomaly.OpenCodeDesktop; if ($LASTEXITCODE -ne 0) { winget uninstall -e --id OpenCode.OpenCodeDesktop }; exit 0",
+        "windows": "$exe = \"$env:LOCALAPPDATA\\Programs\\@opencode-aidesktop\\opencode-desktop.exe\"; if (Test-Path $exe) { Start-Process -FilePath $exe -ArgumentList '--uninstall', '--quiet' -Wait }; exit 0",
         "macos": "rm -rf \"/Applications/OpenCode.app\" \"/Applications/OpenCode Desktop.app\"",
         "linux": {
           "debian": "sudo apt-get remove -y opencode-desktop opencode || sudo dpkg -r opencode-desktop opencode || true && rm -f \"$HOME/.local/bin/opencode-desktop\"",
@@ -858,33 +874,42 @@
       "description_en": "Agentic IDE with collaborative AI flow for development",
       "category": "ide",
       "needs_git": 0,
+      "version_cmd": {
+        "all": "devin-desktop --version"
+      },
       "install": {
-        "windows": "$html = (Invoke-WebRequest -Uri 'https://windsurf.com/editor/releases').Content; $m = [regex]::Match($html, 'https://windsurf-stable\\.codeiumdata\\.com/win32-x64-user/stable/[^\"''\\\\]+\\.exe'); if (-not $m.Success) { throw 'URL de download não encontrada' }; $out = \"$env:TEMP\\WindsurfUserSetup-x64.exe\"; Invoke-WebRequest -Uri $m.Value -OutFile $out; Start-Process -FilePath $out -Wait",
-        "macos": "ARCH=$(uname -m) && PATTERN=$([ \"$ARCH\" = \"x86_64\" ] && echo 'https://windsurf-stable\\.codeiumdata\\.com/darwin-x64-dmg/stable/[^\" ]+\\.dmg' || echo 'https://windsurf-stable\\.codeiumdata\\.com/darwin-arm64-dmg/stable/[^\" ]+\\.dmg') && URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE \"$PATTERN\" | head -n1) && [ -n \"$URL\" ] && curl -fsSL \"$URL\" -o /tmp/windsurf.dmg && MNT=$(hdiutil attach /tmp/windsurf.dmg -quiet | awk '/\\/Volumes\\//{print $3; exit}') && APP_SRC=$(find \"$MNT\" -maxdepth 2 -name 'Windsurf.app' | head -n1) && [ -n \"$APP_SRC\" ] && cp -R \"$APP_SRC\" /Applications/ && hdiutil detach \"$MNT\" -quiet && rm /tmp/windsurf.dmg",
+        "windows": "$ErrorActionPreference = 'Stop'; $html = (Invoke-WebRequest -Uri 'https://windsurf.com/editor/releases').Content; $m = [regex]::Match($html, 'https://windsurf-stable\\.codeiumdata\\.com/win32-x64-user/stable/[^\"''`\\\\]+\\.exe'); if (-not $m.Success) { throw 'URL de download não encontrada' }; $out = \"$env:TEMP\\WindsurfUserSetup-x64.exe\"; Invoke-WebRequest -Uri $m.Value -OutFile $out; $p = Start-Process -FilePath $out -Wait -PassThru; Remove-Item $out -ErrorAction SilentlyContinue; exit $p.ExitCode",
+        "macos": "ARCH=$(uname -m) && PATTERN=$([ \"$ARCH\" = \"x86_64\" ] && echo 'https://windsurf-stable\\.codeiumdata\\.com/darwin-x64-dmg/stable/[^\"` ]+\\.dmg' || echo 'https://windsurf-stable\\.codeiumdata\\.com/darwin-arm64-dmg/stable/[^\"` ]+\\.dmg') && URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE \"$PATTERN\" | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && mkdir \"$TMP/mnt\" && curl -fsSL \"$URL\" -o \"$TMP/app.dmg\" && hdiutil attach \"$TMP/app.dmg\" -readonly -nobrowse -quiet -mountpoint \"$TMP/mnt\" && APP_SRC=$(find \"$TMP/mnt\" -maxdepth 2 -name '*.app' | head -n1) && [ -n \"$APP_SRC\" ] && cp -R \"$APP_SRC\" /Applications/; RC=$?; hdiutil detach \"$TMP/mnt\" -quiet 2>/dev/null; rm -rf \"$TMP\"; exit $RC",
         "linux": {
-          "debian": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64-deb/stable/[^\" ]+\\.deb' | head -n1) && [ -n \"$URL\" ] && curl -fsSL \"$URL\" -o /tmp/windsurf.deb && sudo dpkg -i /tmp/windsurf.deb && rm /tmp/windsurf.deb",
-          "fedora": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64/stable/[^\" ]+\\.tar\\.gz' | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/windsurf.tar.gz\" && mkdir -p \"$HOME/.local/opt/windsurf\" \"$HOME/.local/bin\" && rm -rf \"$HOME/.local/opt/windsurf/\"* && tar -xzf \"$TMP/windsurf.tar.gz\" -C \"$HOME/.local/opt/windsurf\" && BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name 'windsurf' | head -n1) && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name 'Windsurf' | head -n1); } && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name '*.AppImage' | head -n1); } && [ -n \"$BIN\" ] && chmod +x \"$BIN\" && ln -sf \"$BIN\" \"$HOME/.local/bin/windsurf\" && rm -rf \"$TMP\"",
-          "arch": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64/stable/[^\" ]+\\.tar\\.gz' | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/windsurf.tar.gz\" && mkdir -p \"$HOME/.local/opt/windsurf\" \"$HOME/.local/bin\" && rm -rf \"$HOME/.local/opt/windsurf/\"* && tar -xzf \"$TMP/windsurf.tar.gz\" -C \"$HOME/.local/opt/windsurf\" && BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name 'windsurf' | head -n1) && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name 'Windsurf' | head -n1); } && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name '*.AppImage' | head -n1); } && [ -n \"$BIN\" ] && chmod +x \"$BIN\" && ln -sf \"$BIN\" \"$HOME/.local/bin/windsurf\" && rm -rf \"$TMP\"",
-          "default": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64/stable/[^\" ]+\\.tar\\.gz' | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/windsurf.tar.gz\" && mkdir -p \"$HOME/.local/opt/windsurf\" \"$HOME/.local/bin\" && rm -rf \"$HOME/.local/opt/windsurf/\"* && tar -xzf \"$TMP/windsurf.tar.gz\" -C \"$HOME/.local/opt/windsurf\" && BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name 'windsurf' | head -n1) && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name 'Windsurf' | head -n1); } && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name '*.AppImage' | head -n1); } && [ -n \"$BIN\" ] && chmod +x \"$BIN\" && ln -sf \"$BIN\" \"$HOME/.local/bin/windsurf\" && rm -rf \"$TMP\""
+          "debian": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64-deb/stable/[^\"` ]+\\.deb' | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/app.deb\" && sudo dpkg -i \"$TMP/app.deb\"; RC=$?; rm -rf \"$TMP\"; exit $RC",
+          "fedora": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64/stable/[^\"` ]+\\.tar\\.gz' | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/windsurf.tar.gz\" && mkdir -p \"$HOME/.local/opt/windsurf\" \"$HOME/.local/bin\" && rm -rf \"$HOME/.local/opt/windsurf/\"* && tar -xzf \"$TMP/windsurf.tar.gz\" -C \"$HOME/.local/opt/windsurf\" --strip-components=1 && BIN=$(find \"$HOME/.local/opt/windsurf/bin\" -type f \\( -name devin-desktop -o -name windsurf \\) | head -n1) && [ -n \"$BIN\" ] && ln -sf \"$BIN\" \"$HOME/.local/bin/windsurf\" && rm -rf \"$TMP\"",
+          "arch": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64/stable/[^\"` ]+\\.tar\\.gz' | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/windsurf.tar.gz\" && mkdir -p \"$HOME/.local/opt/windsurf\" \"$HOME/.local/bin\" && rm -rf \"$HOME/.local/opt/windsurf/\"* && tar -xzf \"$TMP/windsurf.tar.gz\" -C \"$HOME/.local/opt/windsurf\" --strip-components=1 && BIN=$(find \"$HOME/.local/opt/windsurf/bin\" -type f \\( -name devin-desktop -o -name windsurf \\) | head -n1) && [ -n \"$BIN\" ] && ln -sf \"$BIN\" \"$HOME/.local/bin/windsurf\" && rm -rf \"$TMP\"",
+          "default": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64/stable/[^\"` ]+\\.tar\\.gz' | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/windsurf.tar.gz\" && mkdir -p \"$HOME/.local/opt/windsurf\" \"$HOME/.local/bin\" && rm -rf \"$HOME/.local/opt/windsurf/\"* && tar -xzf \"$TMP/windsurf.tar.gz\" -C \"$HOME/.local/opt/windsurf\" --strip-components=1 && BIN=$(find \"$HOME/.local/opt/windsurf/bin\" -type f \\( -name devin-desktop -o -name windsurf \\) | head -n1) && [ -n \"$BIN\" ] && ln -sf \"$BIN\" \"$HOME/.local/bin/windsurf\" && rm -rf \"$TMP\""
         }
       },
       "upgrade": {
-        "windows": "$html = (Invoke-WebRequest -Uri 'https://windsurf.com/editor/releases').Content; $m = [regex]::Match($html, 'https://windsurf-stable\\.codeiumdata\\.com/win32-x64-user/stable/[^\"''\\\\]+\\.exe'); if (-not $m.Success) { throw 'URL de download não encontrada' }; $out = \"$env:TEMP\\WindsurfUserSetup-x64.exe\"; Invoke-WebRequest -Uri $m.Value -OutFile $out; Start-Process -FilePath $out -Wait",
-        "macos": "ARCH=$(uname -m) && PATTERN=$([ \"$ARCH\" = \"x86_64\" ] && echo 'https://windsurf-stable\\.codeiumdata\\.com/darwin-x64-dmg/stable/[^\" ]+\\.dmg' || echo 'https://windsurf-stable\\.codeiumdata\\.com/darwin-arm64-dmg/stable/[^\" ]+\\.dmg') && URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE \"$PATTERN\" | head -n1) && [ -n \"$URL\" ] && curl -fsSL \"$URL\" -o /tmp/windsurf.dmg && MNT=$(hdiutil attach /tmp/windsurf.dmg -quiet | awk '/\\/Volumes\\//{print $3; exit}') && APP_SRC=$(find \"$MNT\" -maxdepth 2 -name 'Windsurf.app' | head -n1) && [ -n \"$APP_SRC\" ] && cp -R \"$APP_SRC\" /Applications/ && hdiutil detach \"$MNT\" -quiet && rm /tmp/windsurf.dmg",
+        "windows": "$ErrorActionPreference = 'Stop'; $html = (Invoke-WebRequest -Uri 'https://windsurf.com/editor/releases').Content; $m = [regex]::Match($html, 'https://windsurf-stable\\.codeiumdata\\.com/win32-x64-user/stable/[^\"''`\\\\]+\\.exe'); if (-not $m.Success) { throw 'URL de download não encontrada' }; $out = \"$env:TEMP\\WindsurfUserSetup-x64.exe\"; Invoke-WebRequest -Uri $m.Value -OutFile $out; $p = Start-Process -FilePath $out -Wait -PassThru; Remove-Item $out -ErrorAction SilentlyContinue; exit $p.ExitCode",
+        "macos": "ARCH=$(uname -m) && PATTERN=$([ \"$ARCH\" = \"x86_64\" ] && echo 'https://windsurf-stable\\.codeiumdata\\.com/darwin-x64-dmg/stable/[^\"` ]+\\.dmg' || echo 'https://windsurf-stable\\.codeiumdata\\.com/darwin-arm64-dmg/stable/[^\"` ]+\\.dmg') && URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE \"$PATTERN\" | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && mkdir \"$TMP/mnt\" && curl -fsSL \"$URL\" -o \"$TMP/app.dmg\" && hdiutil attach \"$TMP/app.dmg\" -readonly -nobrowse -quiet -mountpoint \"$TMP/mnt\" && APP_SRC=$(find \"$TMP/mnt\" -maxdepth 2 -name '*.app' | head -n1) && [ -n \"$APP_SRC\" ] && cp -R \"$APP_SRC\" /Applications/; RC=$?; hdiutil detach \"$TMP/mnt\" -quiet 2>/dev/null; rm -rf \"$TMP\"; exit $RC",
         "linux": {
-          "debian": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64-deb/stable/[^\" ]+\\.deb' | head -n1) && [ -n \"$URL\" ] && curl -fsSL \"$URL\" -o /tmp/windsurf.deb && sudo dpkg -i /tmp/windsurf.deb && rm /tmp/windsurf.deb",
-          "fedora": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64/stable/[^\" ]+\\.tar\\.gz' | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/windsurf.tar.gz\" && mkdir -p \"$HOME/.local/opt/windsurf\" \"$HOME/.local/bin\" && rm -rf \"$HOME/.local/opt/windsurf/\"* && tar -xzf \"$TMP/windsurf.tar.gz\" -C \"$HOME/.local/opt/windsurf\" && BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name 'windsurf' | head -n1) && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name 'Windsurf' | head -n1); } && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name '*.AppImage' | head -n1); } && [ -n \"$BIN\" ] && chmod +x \"$BIN\" && ln -sf \"$BIN\" \"$HOME/.local/bin/windsurf\" && rm -rf \"$TMP\"",
-          "arch": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64/stable/[^\" ]+\\.tar\\.gz' | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/windsurf.tar.gz\" && mkdir -p \"$HOME/.local/opt/windsurf\" \"$HOME/.local/bin\" && rm -rf \"$HOME/.local/opt/windsurf/\"* && tar -xzf \"$TMP/windsurf.tar.gz\" -C \"$HOME/.local/opt/windsurf\" && BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name 'windsurf' | head -n1) && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name 'Windsurf' | head -n1); } && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name '*.AppImage' | head -n1); } && [ -n \"$BIN\" ] && chmod +x \"$BIN\" && ln -sf \"$BIN\" \"$HOME/.local/bin/windsurf\" && rm -rf \"$TMP\"",
-          "default": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64/stable/[^\" ]+\\.tar\\.gz' | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/windsurf.tar.gz\" && mkdir -p \"$HOME/.local/opt/windsurf\" \"$HOME/.local/bin\" && rm -rf \"$HOME/.local/opt/windsurf/\"* && tar -xzf \"$TMP/windsurf.tar.gz\" -C \"$HOME/.local/opt/windsurf\" && BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name 'windsurf' | head -n1) && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name 'Windsurf' | head -n1); } && { [ -n \"$BIN\" ] || BIN=$(find \"$HOME/.local/opt/windsurf\" -type f -name '*.AppImage' | head -n1); } && [ -n \"$BIN\" ] && chmod +x \"$BIN\" && ln -sf \"$BIN\" \"$HOME/.local/bin/windsurf\" && rm -rf \"$TMP\""
+          "debian": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64-deb/stable/[^\"` ]+\\.deb' | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/app.deb\" && sudo dpkg -i \"$TMP/app.deb\"; RC=$?; rm -rf \"$TMP\"; exit $RC",
+          "fedora": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64/stable/[^\"` ]+\\.tar\\.gz' | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/windsurf.tar.gz\" && mkdir -p \"$HOME/.local/opt/windsurf\" \"$HOME/.local/bin\" && rm -rf \"$HOME/.local/opt/windsurf/\"* && tar -xzf \"$TMP/windsurf.tar.gz\" -C \"$HOME/.local/opt/windsurf\" --strip-components=1 && BIN=$(find \"$HOME/.local/opt/windsurf/bin\" -type f \\( -name devin-desktop -o -name windsurf \\) | head -n1) && [ -n \"$BIN\" ] && ln -sf \"$BIN\" \"$HOME/.local/bin/windsurf\" && rm -rf \"$TMP\"",
+          "arch": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64/stable/[^\"` ]+\\.tar\\.gz' | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/windsurf.tar.gz\" && mkdir -p \"$HOME/.local/opt/windsurf\" \"$HOME/.local/bin\" && rm -rf \"$HOME/.local/opt/windsurf/\"* && tar -xzf \"$TMP/windsurf.tar.gz\" -C \"$HOME/.local/opt/windsurf\" --strip-components=1 && BIN=$(find \"$HOME/.local/opt/windsurf/bin\" -type f \\( -name devin-desktop -o -name windsurf \\) | head -n1) && [ -n \"$BIN\" ] && ln -sf \"$BIN\" \"$HOME/.local/bin/windsurf\" && rm -rf \"$TMP\"",
+          "default": "URL=$(curl -fsSL https://windsurf.com/editor/releases | grep -oE 'https://windsurf-stable\\.codeiumdata\\.com/linux-x64/stable/[^\"` ]+\\.tar\\.gz' | head -n1) && [ -n \"$URL\" ] && TMP=$(mktemp -d) && curl -fsSL \"$URL\" -o \"$TMP/windsurf.tar.gz\" && mkdir -p \"$HOME/.local/opt/windsurf\" \"$HOME/.local/bin\" && rm -rf \"$HOME/.local/opt/windsurf/\"* && tar -xzf \"$TMP/windsurf.tar.gz\" -C \"$HOME/.local/opt/windsurf\" --strip-components=1 && BIN=$(find \"$HOME/.local/opt/windsurf/bin\" -type f \\( -name devin-desktop -o -name windsurf \\) | head -n1) && [ -n \"$BIN\" ] && ln -sf \"$BIN\" \"$HOME/.local/bin/windsurf\" && rm -rf \"$TMP\""
         }
       },
       "run": "windsurf",
+      "detect_paths": {
+        "macos": [
+          "/Applications/Windsurf.app",
+          "/Applications/Devin.app"
+        ]
+      },
       "uninstall": {
-        "windows": "winget uninstall -e --id Codeium.Windsurf; if ($LASTEXITCODE -ne 0) { winget uninstall -e --id Windsurf.Windsurf }; exit 0",
-        "macos": "rm -rf \"/Applications/Windsurf.app\"",
+        "windows": "winget uninstall -e --id CognitionAI.DevinDesktop; if ($LASTEXITCODE -ne 0) { winget uninstall -e --id Codeium.Windsurf }; exit 0",
+        "macos": "rm -rf \"/Applications/Windsurf.app\" \"/Applications/Devin.app\"",
         "linux": {
-          "debian": "sudo apt-get remove -y windsurf || sudo dpkg -r windsurf || true && rm -f \"$HOME/.local/bin/windsurf\"",
-          "fedora": "sudo dnf remove -y windsurf || sudo rpm -e windsurf || true && rm -f \"$HOME/.local/bin/windsurf\"",
+          "debian": "for p in devin-desktop windsurf; do if dpkg -s \"$p\" >/dev/null 2>&1; then sudo apt-get remove -y \"$p\"; fi; done; rm -f \"$HOME/.local/bin/windsurf\" && rm -rf \"$HOME/.local/opt/windsurf\"",
+          "fedora": "for p in devin-desktop windsurf; do if rpm -q \"$p\" >/dev/null 2>&1; then sudo dnf remove -y \"$p\"; fi; done; rm -f \"$HOME/.local/bin/windsurf\" && rm -rf \"$HOME/.local/opt/windsurf\"",
           "arch": "rm -f \"$HOME/.local/bin/windsurf\" && rm -rf \"$HOME/.local/opt/windsurf\"",
           "default": "rm -f \"$HOME/.local/bin/windsurf\" && rm -rf \"$HOME/.local/opt/windsurf\""
         }

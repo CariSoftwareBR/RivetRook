@@ -203,6 +203,7 @@ Cada ferramenta é uma entrada em `src/config.json`, na seção `"tools"` ou `"i
 | `skip_version_probe` | Não executa o binário para detectar a versão (apps gráficos) |
 | `needs_git` | Exige Git no Windows |
 | `path_entry` | Pasta a adicionar ao `PATH` após instalar |
+| `detect_paths` | Lista, por sistema, de arquivos/pastas que indicam "instalado" (apps sem comando no `PATH`) |
 | `configure` | Chave de API: `env_var`, `settings_file`, `settings_key`, `prompt` |
 
 Para contribuir com uma ferramenta nova, veja o [`CONTRIBUTING.md`](CONTRIBUTING.md).

@@ -14,6 +14,7 @@
 - `resolve_command()` only resolves `all`, `windows`, `macos`, `linux`, and Linux family keys (e.g. `debian`/`fedora`/`arch`/`default`). Keys like `all_alt`/`linux_alt` are ignored by runtime.
 - `run` is required for install detection. Version detection uses `version_cmd`/`version_regex` when present; otherwise probes `--version`, `-v`, `version`.
 - Latest-version lookup (the "↑ update available" marker) is inferred from `npm`/`bun`/`brew` install commands; for other installers add a `latest` block with one of `npm`, `pypi`, `brew_cask`, `brew_formula`, `github` (`owner/repo`) or `url` + `regex`.
+- `detect_paths` (`{"windows": [...], "macos": [...], "linux": [...]}`) marks a tool as installed when any path exists; use it for apps that put no command on PATH (e.g. macOS `.app` bundles).
 - Use `skip_version_probe: true` for GUI apps that should not be launched during detection.
 - If `uninstall` is omitted, uninstall is inferred from `install` only for known patterns (`winget`, `brew`, `npm`, `bun`, `apt-get`, `dnf`/`yum`, `pacman`).
 
@@ -34,6 +35,8 @@
 - The language is asked only on the first run and saved in a per-user prefs file outside the install (`%APPDATA%\RivetRook\settings.json` on Windows, `$XDG_CONFIG_HOME/rivetrook/settings.json` or `~/.config/rivetrook/settings.json` elsewhere); typing `l` at the tool prompt asks again. Delete that file to test the first-run flow.
 
 ## Platform behavior to preserve
+- Look executables up with the module's `which()` and spawn absolute paths: on Windows a bare name (or `shutil.which`) also matches files in the current folder.
+- Download commands in `config.json` use a private `mktemp -d` folder, never a fixed `/tmp` name (those files are installed with `sudo`).
 - Windows command execution is via PowerShell (`pwsh` preferred); do not replace with `cmd` semantics when editing command runners.
 - `needs_git` enforcement only applies on Windows (with optional winget Git install flow).
 - npm global install/upgrade paths include Node major-version gating (v24+) and npm user-prefix remediation; avoid bypassing this flow for npm-based tools.

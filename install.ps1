@@ -32,10 +32,19 @@ function Update-RivetRookSessionPath {
 
 function Add-RivetRookUserPath([string]$dir) {
     # Persist $dir on the user PATH and make it visible in this session too.
-    $parts = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ })
-    if ($parts -notcontains $dir) {
-        [Environment]::SetEnvironmentVariable('Path', (($parts + $dir) -join ';'), 'User')
-    }
+    # Raw registry value: the [Environment] API returns it expanded, and writing
+    # that back would freeze entries such as %USERPROFILE%\bin.
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    try {
+        $raw = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+        $parts = @($raw -split ';' | Where-Object { $_ })
+        $known = @($parts | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') })
+        if ($known -notcontains $dir.TrimEnd('\')) {
+            $key.SetValue('Path', (($parts + $dir) -join ';'), 'ExpandString')
+            # Clearing an unused variable makes Windows announce the change to new terminals.
+            [Environment]::SetEnvironmentVariable('RIVETROOK_PATH_REFRESH', $null, 'User')
+        }
+    } finally { $key.Close() }
     if (@($env:Path -split ';') -notcontains $dir) {
         $env:Path = ("$env:Path".TrimEnd(';') + ';' + $dir).TrimStart(';')
     }
@@ -111,6 +120,11 @@ function Install-RivetRook {
             Write-Host '  [X] git clone failed.' -ForegroundColor Red
             return
         }
+    } elseif ((Test-Path $dir) -and -not (Test-Path (Join-Path $dir 'src\RivetRook.py')) -and
+              (Get-ChildItem $dir -Force | Select-Object -First 1)) {
+        # The download replaces the folder: never delete one that is not RivetRook.
+        Write-Host "  [X] $dir already exists and is not a RivetRook install. Move or rename it and try again." -ForegroundColor Red
+        return
     } else {
         Write-Host "  Downloading RivetRook into $dir..."
         $tmp = Join-Path ([IO.Path]::GetTempPath()) ('rivetrook-' + [Guid]::NewGuid().ToString('N'))

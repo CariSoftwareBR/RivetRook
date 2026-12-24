@@ -75,6 +75,8 @@ if [ -d "$HOME/RivetRook/.git" ]; then
   git -C "$HOME/RivetRook" pull --ff-only
 elif command -v git >/dev/null 2>&1; then
   git clone https://github.com/CariSoftwareBR/RivetRook.git "$HOME/RivetRook"
+elif [ -e "$HOME/RivetRook" ] && [ ! -f "$HOME/RivetRook/src/RivetRook.py" ]; then
+  echo "~/RivetRook exists and is not a RivetRook install: ask the user to move it." >&2
 else
   tmp=$(mktemp -d)
   curl -fsSL https://github.com/CariSoftwareBR/RivetRook/archive/refs/heads/main.tar.gz | tar -xz -C "$tmp"
@@ -91,6 +93,8 @@ if (Test-Path (Join-Path $dir '.git')) {
     git -C $dir pull --ff-only
 } elseif (Get-Command git -ErrorAction SilentlyContinue) {
     git clone https://github.com/CariSoftwareBR/RivetRook.git $dir
+} elseif ((Test-Path $dir) -and -not (Test-Path (Join-Path $dir 'src\RivetRook.py'))) {
+    Write-Warning "$dir exists and is not a RivetRook install: ask the user to move it."
 } else {
     $zip = Join-Path $env:TEMP 'RivetRook-main.zip'
     Invoke-WebRequest https://github.com/CariSoftwareBR/RivetRook/archive/refs/heads/main.zip -OutFile $zip
@@ -123,10 +127,14 @@ done
 
 ```powershell
 $bin   = Join-Path $HOME 'RivetRook\bin'
-$parts = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ })
-if ($parts -notcontains $bin) {
-    [Environment]::SetEnvironmentVariable('Path', (($parts + $bin) -join ';'), 'User')
+# Raw registry value, so entries such as %USERPROFILE%\bin are kept as they are.
+$key   = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+$parts = @([string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames') -split ';' | Where-Object { $_ })
+if (@($parts | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_) }) -notcontains $bin) {
+    $key.SetValue('Path', (($parts + $bin) -join ';'), 'ExpandString')
+    [Environment]::SetEnvironmentVariable('RIVETROOK_PATH_REFRESH', $null, 'User')  # announces the change
 }
+$key.Close()
 ```
 
 ## 4. Verify
@@ -174,8 +182,12 @@ rm -rf "$HOME/RivetRook"
 
 ```powershell
 $bin   = Join-Path $HOME 'RivetRook\bin'
-$parts = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ -and $_ -ne $bin })
-[Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')
+$key   = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+$parts = @([string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames') -split ';' |
+    Where-Object { $_ -and [Environment]::ExpandEnvironmentVariables($_) -ne $bin })
+$key.SetValue('Path', ($parts -join ';'), 'ExpandString')
+$key.Close()
+[Environment]::SetEnvironmentVariable('RIVETROOK_PATH_REFRESH', $null, 'User')  # announces the change
 Remove-Item (Join-Path $HOME 'RivetRook') -Recurse -Force
 ```
 

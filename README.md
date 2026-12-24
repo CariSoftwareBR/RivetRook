@@ -203,6 +203,7 @@ Each tool is an entry in `src/config.json`, under `"tools"` or `"ides"` (menu or
 | `skip_version_probe` | Don't run the binary to detect the version (GUI apps) |
 | `needs_git` | Requires Git on Windows |
 | `path_entry` | Folder to add to `PATH` after installing |
+| `detect_paths` | Per-OS list of files/folders that mean "installed" (apps with no command on `PATH`) |
 | `configure` | API key: `env_var`, `settings_file`, `settings_key`, `prompt` |
 
 To contribute a new tool, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
