@@ -68,7 +68,11 @@ get_code() {
         git clone --quiet "$REPO_URL" "$dir" || fail "git clone failed."
     else
         # No git (or a previous non-git copy): plain download. RivetRook then
-        # updates itself by downloading its own files.
+        # updates itself by downloading its own files. The download replaces the
+        # folder: never delete one that is not RivetRook.
+        if [ -e "$dir" ] && [ ! -f "$dir/src/RivetRook.py" ] && [ -n "$(ls -A "$dir")" ]; then
+            fail "$dir already exists and is not a RivetRook install. Move or rename it and try again."
+        fi
         say "Downloading RivetRook into $dir..."
         tmp=$(mktemp -d) || fail "Could not create a temporary directory."
         if ! download "$TARBALL_URL" | tar -xz -C "$tmp"; then

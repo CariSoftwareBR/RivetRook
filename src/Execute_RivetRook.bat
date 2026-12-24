@@ -1,6 +1,9 @@
 @echo off
 setlocal enabledelayedexpansion
 
+REM cmd procura programas primeiro na pasta atual: usar sempre a do RivetRook.
+cd /d "%~dp0"
+
 python --version >nul 2>&1
 if %ERRORLEVEL% equ 0 goto :run
 
@@ -114,7 +117,8 @@ if %ERRORLEVEL% neq 0 (
 REM Atualizar PATH no processo atual para encontrar pwsh sem reabrir terminal
 for /f "tokens=2*" %%A in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment" /v Path 2^>nul') do set "SYS_PATH=%%B"
 for /f "tokens=2*" %%A in ('reg query "HKCU\Environment" /v Path 2^>nul') do set "USR_PATH=%%B"
-set "PATH=!SYS_PATH!;!USR_PATH!"
+REM "call" expande %SystemRoot% etc., que o registro guarda sem expandir
+call set "PATH=%SYS_PATH%;%USR_PATH%"
 
 where pwsh >nul 2>&1
 if %ERRORLEVEL% equ 0 (
@@ -138,5 +142,7 @@ pause
 exit /b 1
 
 :launch
-start "RivetRook" %PS_EXE% -NoProfile -ExecutionPolicy Bypass -NoExit -Command "& { %PY_CMD% '%~dp0RivetRook.py' }"
+REM Caminho via variavel de ambiente: um apostrofo na pasta quebraria o comando
+set "RIVETROOK_SCRIPT=%~dp0RivetRook.py"
+start "RivetRook" %PS_EXE% -NoProfile -ExecutionPolicy Bypass -NoExit -Command "& %PY_CMD% $env:RIVETROOK_SCRIPT"
 exit /b 0
