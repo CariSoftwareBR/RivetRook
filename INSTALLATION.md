@@ -72,6 +72,17 @@ Use `git` when available, so RivetRook can update itself with `git pull`.
 
 ```sh
 if [ -d "$HOME/RivetRook/.git" ]; then
+  if [ ! -f "$HOME/RivetRook/src/RivetRook.py" ]; then
+    echo "~/RivetRook is a git repository but not a RivetRook install: ask the user to move it." >&2
+    exit 1
+  fi
+  origin=$(git -C "$HOME/RivetRook" remote get-url origin | tr 'A-Z' 'a-z')
+  origin=${origin%/}
+  origin=${origin%.git}
+  case "$origin" in
+    https://github.com/carisoftwarebr/rivetrook|https://github.com/paulocarinhena/rivetrook|git@github.com:carisoftwarebr/rivetrook|git@github.com:paulocarinhena/rivetrook|ssh://git@github.com/carisoftwarebr/rivetrook|ssh://git@github.com/paulocarinhena/rivetrook) ;;
+    *) echo "~/RivetRook is not a RivetRook clone: ask the user to move it." >&2; exit 1 ;;
+  esac
   git -C "$HOME/RivetRook" pull --ff-only
 elif command -v git >/dev/null 2>&1; then
   git clone https://github.com/CariSoftwareBR/RivetRook.git "$HOME/RivetRook"
@@ -90,18 +101,29 @@ chmod +x "$HOME/RivetRook/bin/rivetrook"
 ```powershell
 $dir = Join-Path $HOME 'RivetRook'
 if (Test-Path (Join-Path $dir '.git')) {
-    git -C $dir pull --ff-only
+    if (-not (Test-Path (Join-Path $dir 'src\RivetRook.py'))) {
+        Write-Warning "$dir is a git repository but not a RivetRook install: ask the user to move it."
+    } else {
+        $origin = [string](git -C $dir remote get-url origin)
+        if ($origin -notmatch 'github\.com[:/](CariSoftwareBR|paulocarinhena)/RivetRook(\.git)?/?$') {
+            Write-Warning "$dir is not a RivetRook clone: ask the user to move it."
+        } else {
+            git -C $dir pull --ff-only
+        }
+    }
 } elseif (Get-Command git -ErrorAction SilentlyContinue) {
     git clone https://github.com/CariSoftwareBR/RivetRook.git $dir
 } elseif ((Test-Path $dir) -and -not (Test-Path (Join-Path $dir 'src\RivetRook.py'))) {
     Write-Warning "$dir exists and is not a RivetRook install: ask the user to move it."
 } else {
-    $zip = Join-Path $env:TEMP 'RivetRook-main.zip'
+    $tmp = Join-Path $env:TEMP ('rivetrook-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $tmp | Out-Null
+    $zip = Join-Path $tmp 'RivetRook-main.zip'
     Invoke-WebRequest https://github.com/CariSoftwareBR/RivetRook/archive/refs/heads/main.zip -OutFile $zip
-    Expand-Archive $zip -DestinationPath $env:TEMP -Force
+    Expand-Archive $zip -DestinationPath $tmp -Force
     if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
-    Move-Item (Join-Path $env:TEMP 'RivetRook-main') $dir
-    Remove-Item $zip
+    Move-Item (Join-Path $tmp 'RivetRook-main') $dir
+    Remove-Item $tmp -Recurse -Force
 }
 ```
 

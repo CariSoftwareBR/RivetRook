@@ -57,9 +57,29 @@ download() {
     fi
 }
 
+origin_is_rivetrook() {
+    url=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
+    url=${url%/}
+    url=${url%.git}
+    case "$url" in
+        git@github.com:carisoftwarebr/rivetrook|git@github.com:paulocarinhena/rivetrook) return 0 ;;
+        https://github.com/carisoftwarebr/rivetrook|https://github.com/paulocarinhena/rivetrook) return 0 ;;
+        http://github.com/carisoftwarebr/rivetrook|http://github.com/paulocarinhena/rivetrook) return 0 ;;
+        ssh://git@github.com/carisoftwarebr/rivetrook|ssh://git@github.com/paulocarinhena/rivetrook) return 0 ;;
+    esac
+    return 1
+}
+
 get_code() {
     dir=$1
     if [ -d "$dir/.git" ] && command -v git >/dev/null 2>&1; then
+        if [ ! -f "$dir/src/RivetRook.py" ]; then
+            fail "$dir is a git repository but not a RivetRook install. Move or rename it and try again."
+        fi
+        origin=$(git -C "$dir" remote get-url origin 2>/dev/null) || origin=
+        if ! origin_is_rivetrook "$origin"; then
+            fail "$dir is not a RivetRook clone (origin: ${origin:-none}). Move or rename it and try again."
+        fi
         say "Updating $dir (git pull)..."
         git -C "$dir" pull --ff-only --quiet \
             || fail "git pull failed in $dir. Check 'git -C \"$dir\" status' and try again."

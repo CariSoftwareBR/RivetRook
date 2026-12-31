@@ -21,13 +21,18 @@ fi
 
 cd "$SCRIPT_DIR" || exit 1
 
-if command -v python3 >/dev/null 2>&1; then
-    PY_CMD=python3
-elif command -v python >/dev/null 2>&1; then
-    PY_CMD=python
-else
+PY_CMD=
+for candidate in python3 python; do
+    if command -v "$candidate" >/dev/null 2>&1 \
+        && "$candidate" -c "import sys; sys.exit(sys.version_info < (3, 8))" >/dev/null 2>&1; then
+        PY_CMD=$candidate
+        break
+    fi
+done
+
+if [ -z "$PY_CMD" ]; then
     echo
-    echo " [X] Python nao foi encontrado no sistema."
+    echo " [X] Python 3.8+ nao foi encontrado no sistema."
     echo "     Instale o Python 3 pelo gerenciador de pacotes (ex.: sudo apt install python3)."
     echo
     read -rp "  Pressione Enter para sair..." _

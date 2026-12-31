@@ -107,6 +107,27 @@ function Install-RivetRook {
     #    (RivetRook then updates itself by downloading its own files).
     $hasGit = [bool](Get-Command git -ErrorAction SilentlyContinue)
     if ((Test-Path (Join-Path $dir '.git')) -and $hasGit) {
+        if (-not (Test-Path (Join-Path $dir 'src\RivetRook.py'))) {
+            Write-Host "  [X] $dir is a git repository but not a RivetRook install. Move or rename it and try again." -ForegroundColor Red
+            return
+        }
+        $origin = [string](git -C $dir remote get-url origin 2>$null)
+        $norm = $origin.Trim().TrimEnd('/').ToLowerInvariant()
+        if ($norm.EndsWith('.git')) { $norm = $norm.Substring(0, $norm.Length - 4) }
+        $ok = @(
+            'https://github.com/carisoftwarebr/rivetrook',
+            'https://github.com/paulocarinhena/rivetrook',
+            'http://github.com/carisoftwarebr/rivetrook',
+            'http://github.com/paulocarinhena/rivetrook',
+            'git@github.com:carisoftwarebr/rivetrook',
+            'git@github.com:paulocarinhena/rivetrook',
+            'ssh://git@github.com/carisoftwarebr/rivetrook',
+            'ssh://git@github.com/paulocarinhena/rivetrook'
+        ) -contains $norm
+        if (-not $ok) {
+            Write-Host "  [X] $dir is not a RivetRook clone. Move or rename it and try again." -ForegroundColor Red
+            return
+        }
         Write-Host "  Updating $dir (git pull)..."
         git -C $dir pull --ff-only --quiet
         if ($LASTEXITCODE -ne 0) {

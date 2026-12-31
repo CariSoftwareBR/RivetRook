@@ -13,7 +13,7 @@ Config: src/config.json (tools, i18n strings, prerequisite)
 Author: Paulo Carinhena (https://github.com/paulocarinhena)
 """
 
-__version__ = "1.2.6"
+__version__ = "1.2.7"
 
 import json
 import os
@@ -107,7 +107,17 @@ _WIN_NO_WINDOW: int = (
 # Some install scripts (e.g. claude) use cmdlets like Get-FileHash that may be
 # unavailable on older Windows PowerShell versions.
 # Absolute path: a bare name would let Windows pick one from the current folder.
-_PS_EXE: str = which("pwsh") or which("powershell") or "powershell"
+_PS_EXE: str = (
+    which("pwsh")
+    or which("powershell")
+    or os.path.join(
+        os.environ.get("SystemRoot", r"C:\Windows"),
+        "System32",
+        "WindowsPowerShell",
+        "v1.0",
+        "powershell.exe",
+    )
+)
 
 _USE_COLOR: bool = (
     os.environ.get("NO_COLOR", "") == ""
@@ -608,6 +618,37 @@ def detect_linux_family() -> str:
 # ─── Command Execution ────────────────────────────────────────────────────────
 
 
+def _kill_process_tree(process: subprocess.Popen) -> None:
+    """Stop *process* and, on Windows, every child it started."""
+    if process.poll() is not None:
+        return
+    if sys.platform == "win32":
+        try:
+            subprocess.run(
+                [
+                    os.path.join(
+                        os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe"
+                    ),
+                    "/T", "/F", "/PID", str(process.pid),
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=5,
+                creationflags=_WIN_NO_WINDOW,
+            )
+        except Exception:
+            pass
+    try:
+        process.kill()
+    except Exception:
+        pass
+    try:
+        process.wait(timeout=5)
+    except Exception:
+        pass
+
+
 def _run_captured(args, timeout: Optional[float] = None) -> subprocess.CompletedProcess:
     """Run *args* (argv list, or a string for /bin/sh) hidden, capturing text output.
 
@@ -629,25 +670,7 @@ def _run_captured(args, timeout: Optional[float] = None) -> subprocess.Completed
     try:
         out, err = process.communicate(timeout=timeout)
     except BaseException:
-        if sys.platform == "win32":
-            try:
-                subprocess.run(
-                    [
-                        os.path.join(
-                            os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe"
-                        ),
-                        "/T", "/F", "/PID", str(process.pid),
-                    ],
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=5,
-                    creationflags=_WIN_NO_WINDOW,
-                )
-            except Exception:
-                pass
-        process.kill()
-        process.wait()
+        _kill_process_tree(process)
         raise
     return subprocess.CompletedProcess(args, process.returncode, out, err)
 
@@ -890,10 +913,6 @@ def run_command_live(
             continue
 
     print(_rule())
-    # Ctrl+C: user exited the interactive session the installer launched.
-    # The binary is already installed — treat this as success.
-    if rc in _INTERRUPTED_CODES and _is_live_cmd(command):
-        rc = 0
     # curl's "write error": the script ended (successfully) before reading it all.
     if pipefail and rc == 23:
         rc = 0
@@ -1042,6 +1061,7 @@ def run_command_progress(
         rc = process.wait()
     except KeyboardInterrupt:
         _clear_line()
+        _kill_process_tree(process)
         raise
 
     _clear_line()
@@ -1165,11 +1185,18 @@ def binary_available_in_profile_shell(binary: str, os_name: str) -> bool:
     if not binary or os_name not in ("linux", "macos") or not which("bash"):
         return False
     with _PROFILE_BIN_LOCK:
-        if binary not in _PROFILE_BIN_CACHE:
-            batch = sorted(({binary} | _PROFILE_BIN_KNOWN) - set(_PROFILE_BIN_CACHE))
-            found = _probe_profile_binaries(batch, os_name)
-            for b in batch:
+        if binary in _PROFILE_BIN_CACHE:
+            return _PROFILE_BIN_CACHE[binary]
+        batch = sorted(({binary} | _PROFILE_BIN_KNOWN) - set(_PROFILE_BIN_CACHE))
+    # Probe outside the lock: a login shell can take seconds, and the version
+    # scan runs many tools in parallel.
+    found = _probe_profile_binaries(batch, os_name)
+    with _PROFILE_BIN_LOCK:
+        for b in batch:
+            if b not in _PROFILE_BIN_CACHE:
                 _PROFILE_BIN_CACHE[b] = b in found
+        if binary not in _PROFILE_BIN_CACHE:
+            _PROFILE_BIN_CACHE[binary] = binary in found
         return _PROFILE_BIN_CACHE[binary]
 
 
@@ -1642,7 +1669,13 @@ def check_node_version_for_npm(os_name: str, linux_family: Optional[str]) -> boo
     Returns True when the version is acceptable (or was successfully upgraded).
     """
     major = _node_major_version(os_name)
-    if major is None or major >= _NODE_MIN_MAJOR:
+    if major is None:
+        # A failed probe is not proof that Node is new enough.
+        major = _node_major_version(os_name)
+    if major is None:
+        print("  {} {}".format(_warn("⚠"), _t("node_version_unknown")))
+        return ask_yes_no(_t("continue_anyway"), default_yes=False)
+    if major >= _NODE_MIN_MAJOR:
         return True
 
     print(
@@ -2031,6 +2064,8 @@ def scan_all_versions(
 LatestMap = Dict[str, Optional[str]]
 
 _LATEST_HTTP_TIMEOUT = 6
+# Two worker waves (23 tools, pool of 16) plus a little slack.
+_LATEST_JOIN_TIMEOUT = _LATEST_HTTP_TIMEOUT * 3 + 4
 _VERSION_NUM_RE = re.compile(r"\d+(?:\.\d+)+")
 
 
@@ -2049,15 +2084,23 @@ def _strip_pkg_version(spec: str) -> str:
     return spec.split("@", 1)[0]
 
 
+_HTTP_MAX_BYTES = 2 * 1024 * 1024
+
+
 def _http_get(url: str, max_bytes: Optional[int] = None) -> str:
     """GET *url* as text; with *max_bytes*, fetch only the start of the body."""
     headers = {"User-Agent": "RivetRook", "Accept": "application/json"}
+    limit = max_bytes if max_bytes else _HTTP_MAX_BYTES
     if max_bytes:
         headers["Range"] = "bytes=0-{}".format(max_bytes - 1)
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=_LATEST_HTTP_TIMEOUT) as resp:
         # Servers that ignore Range send the whole body: cap the read anyway.
-        data = resp.read(max_bytes) if max_bytes else resp.read()
+        data = resp.read(limit + 1)
+    if len(data) > limit:
+        data = data[:limit]
+        if not max_bytes:
+            raise ValueError("response too large")
     return data.decode("utf-8", errors="replace")
 
 
@@ -2101,10 +2144,21 @@ def fetch_latest_version(source: Dict) -> Optional[str]:
             )
             raw = data.get("version")
         elif source.get("pypi"):
-            data = json.loads(
-                _http_get("https://pypi.org/pypi/{}/json".format(source["pypi"]))
+            # info.version sits at the start of the PyPI document; the full
+            # release history is unused and can be hundreds of kilobytes.
+            raw_text = _http_get(
+                "https://pypi.org/pypi/{}/json".format(source["pypi"]),
+                max_bytes=65536,
             )
-            raw = data.get("info", {}).get("version")
+            m = re.search(
+                r'"info"\s*:\s*\{.*?"version"\s*:\s*"([^"]+)"', raw_text, re.S
+            )
+            raw = m.group(1) if m else None
+            if raw is None:
+                data = json.loads(
+                    _http_get("https://pypi.org/pypi/{}/json".format(source["pypi"]))
+                )
+                raw = data.get("info", {}).get("version")
         elif source.get("brew_cask"):
             data = json.loads(
                 _http_get(
@@ -2194,7 +2248,28 @@ _REPO_RAW_URL = "https://raw.githubusercontent.com/CariSoftwareBR/RivetRook/main
 _VERSION_ASSIGN_RE = re.compile(r"""^__version__\s*=\s*["']([^"']+)["']""", re.M)
 # The repo moved from paulocarinhena to CariSoftwareBR; clones made before the
 # move still have the old origin (GitHub redirects it) and keep updating.
-_REPO_SLUGS = ("carisoftwarebr/rivetrook", "paulocarinhena/rivetrook")
+_REPO_ORIGINS = (
+    "github.com/carisoftwarebr/rivetrook",
+    "github.com/paulocarinhena/rivetrook",
+)
+
+
+def _normalize_git_remote(url: str) -> str:
+    """Return ``host/owner/repo`` for a git remote URL, lowercased."""
+    text = (url or "").strip().lower().rstrip("/")
+    if text.endswith(".git"):
+        text = text[:-4]
+    ssh = re.match(r"git@([^:]+):(.+)$", text)
+    if ssh:
+        text = ssh.group(1) + "/" + ssh.group(2)
+    text = re.sub(r"^[a-z][a-z0-9+.-]*://", "", text)
+    text = re.sub(r"^[^@/]+@", "", text)
+    return text.rstrip("/")
+
+
+def _origin_is_rivetrook(url: str) -> bool:
+    """True when *url* is exactly the RivetRook GitHub remote (current or pre-move)."""
+    return _normalize_git_remote(url) in _REPO_ORIGINS
 
 
 def _rivetrook_git_root(script_path: Path) -> Optional[Path]:
@@ -2218,7 +2293,7 @@ def _rivetrook_git_root(script_path: Path) -> Optional[Path]:
         )
     except Exception:
         return None
-    if proc.returncode != 0 or not any(slug in proc.stdout.lower() for slug in _REPO_SLUGS):
+    if proc.returncode != 0 or not _origin_is_rivetrook(proc.stdout):
         return None
     return root
 
@@ -2290,8 +2365,11 @@ def apply_self_update(remote_version: str, update_config: bool) -> List[str]:
     repo_root = _rivetrook_git_root(script_path)
     if repo_root:
         try:
+            git = which("git")
+            if not git:
+                return ["git"]
             proc = subprocess.run(
-                [which("git") or "git", "-C", str(repo_root), "pull", "--ff-only"],
+                [git, "-C", str(repo_root), "pull", "--ff-only"],
                 capture_output=True,
                 text=True,
                 timeout=120,
@@ -2397,7 +2475,7 @@ def offer_self_update(update_thread: threading.Thread, result: List, custom_conf
             target=_run_spinner, args=(_t("self_update_checking"), stop), daemon=True
         )
         spin.start()
-        update_thread.join(timeout=_LATEST_HTTP_TIMEOUT + 2)
+        update_thread.join(timeout=_LATEST_HTTP_TIMEOUT + 4)
         stop.set()
         spin.join()
     if not result or result[0] is None:
@@ -2619,16 +2697,32 @@ def configure_api_key(tool_name: str, cfg: Dict, os_name: str) -> None:
         for rc in rc_files:
             if not rc.exists():
                 continue
+            tmp = None
             try:
+                # Follow a symlink so a stow/dotbot ~/.bashrc stays a symlink.
+                target = rc.resolve()
                 # Bytes: the user's file may not be valid UTF-8.
-                lines = rc.read_bytes().split(b"\n")
+                lines = target.read_bytes().split(b"\n")
                 # Remove any previous value for this var
                 lines = [ln for ln in lines if not previous_re.match(ln)]
                 while lines and not lines[-1].strip():
                     lines.pop()
-                rc.write_bytes(b"\n".join(lines + [export_line]) + b"\n")
+                payload = b"\n".join(lines + [export_line]) + b"\n"
+                tmp = target.with_name(target.name + ".rivetrook.tmp")
+                tmp.write_bytes(payload)
+                os.replace(str(tmp), str(target))
+                tmp = None
+                if os.name == "posix":
+                    mode = target.stat().st_mode
+                    if mode & 0o077:
+                        os.chmod(str(target), 0o600)
                 changed = True
             except Exception:
+                if tmp is not None:
+                    try:
+                        tmp.unlink()
+                    except Exception:
+                        pass
                 continue
         if changed:
             print(
@@ -3247,6 +3341,20 @@ def manage_tools(config: Dict, os_name: str, linux_family: Optional[str]) -> Non
         result = run_install_command(action_cmd, os_name, label)
         invalidate_profile_cache()
 
+        # Ctrl+C during a live installer is success only when the tool is
+        # actually present: interrupting mid-download must not look installed.
+        if (
+            result.returncode in _INTERRUPTED_CODES
+            and is_live
+            and action_key != "uninstall"
+        ):
+            if os_name == "windows":
+                refresh_windows_path_from_registry()
+            if detect_tool_version(selected, tool_block, os_name):
+                result = subprocess.CompletedProcess(
+                    args=action_cmd, returncode=0, stdout=None, stderr=None
+                )
+
         if result.returncode == 0:
             # On Windows, uninstallers/installers often update PATH in the
             # registry only. Refresh current process PATH before post-action
@@ -3507,9 +3615,15 @@ def manage_tools(config: Dict, os_name: str, linux_family: Optional[str]) -> Non
     latest_thread = threading.Thread(target=_fetch_latest, daemon=True)
     latest_thread.start()
     version_map = _scan_versions_with_progress()
-    latest_thread.join(timeout=_LATEST_HTTP_TIMEOUT + 2)
+    latest_thread.join(timeout=_LATEST_JOIN_TIMEOUT)
+    latest_drawn = not latest_thread.is_alive()
 
     while True:
+        if latest_thread.is_alive():
+            latest_thread.join(timeout=_LATEST_HTTP_TIMEOUT + 2)
+        if not latest_thread.is_alive() and not latest_drawn:
+            latest_drawn = True
+            _clear_before_scan = True
         if _clear_before_scan:
             os.system("cls" if sys.platform == "win32" else "clear")
         _clear_before_scan = False
